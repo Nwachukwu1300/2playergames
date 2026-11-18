@@ -1,0 +1,62 @@
+// Pure game engine. No React, no network, no device APIs: same-device, local and online play all run this.
+
+export type Seat = 1 | 2;
+
+export type Outcome =
+  /** `toMove` is a list so simultaneous games (Rock Paper Scissors) fit the same shape. */
+  | { status: 'playing'; toMove: Seat[] }
+  | { status: 'win'; winner: Seat }
+  | { status: 'draw' };
+
+/**
+ * Every game implements this. State, moves and views must be plain JSON data,
+ * so they can be saved, sent over the network and compared.
+ */
+export interface Game<S, M, V = S> {
+  id: string;
+  /** Bump when the state shape changes, so old saves are rejected instead of misread. */
+  version: number;
+  setup(): S;
+  /** Every legal move for this seat right now. Empty when it is not their turn. */
+  moves(state: S, seat: Seat): M[];
+  /** Only called with a move from `moves`. Must not mutate `state`. */
+  apply(state: S, seat: Seat, move: M): S;
+  outcome(state: S): Outcome;
+  /** What this seat is allowed to see. Hidden-information games strip the rival's secrets here. */
+  view(state: S, seat: Seat): V;
+  /** Shape check for state loaded from disk or the network. */
+  isState(data: unknown): data is S;
+}
+
+export type PlayResult<S> = { ok: true; state: S } | { ok: false; error: 'game-over' | 'not-your-turn' | 'illegal-move' };
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The referee. `move` is `unknown` because it may come from another phone.
+ * shortcut: legality is checked by matching against `moves()`, fine for board games;
+ * real-time games (Stage 7) will need their own input path.
+ */
+export function play<S, M, V>(game: Game<S, M, V>, state: S, seat: Seat, move: unknown): PlayResult<S> {
+  const o = game.outcome(state);
+  if (o.status !== 'playing') return { ok: false, error: 'game-over' };
+  if (!o.toMove.includes(seat)) return { ok: false, error: 'not-your-turn' };
+  const legal = game.moves(state, seat).find((m) => same(m, move));
+  if (legal === undefined) return { ok: false, error: 'illegal-move' };
+  return { ok: true, state: game.apply(state, seat, legal) };
+}
+
+export function save<S, M, V>(game: Game<S, M, V>, state: S): string {
+  return JSON.stringify({ game: game.id, v: game.version, state });
+}
+
+/** Returns null for anything that is not a valid save of this game and version. */
+export function load<S, M, V>(game: Game<S, M, V>, text: string): S | null {
+  try {
+    const data = JSON.parse(text);
+    if (data?.game !== game.id || data?.v !== game.version) return null;
+    return game.isState(data.state) ? data.state : null;
+  } catch {
+    return null;
+  }
+}

@@ -1,0 +1,17 @@
+// shortcut: Reanimated 4's bundled mock loads native init code and crashes in jest; this covers only
+// what Chunky uses. Upgrade to 'react-native-reanimated/mock' once it works under jest-expo.
+jest.mock('react-native-reanimated', () => {
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: { View },
+    useSharedValue: (v: number) => ({ value: v }),
+    useAnimatedStyle: (fn: () => object) => fn(),
+    withSpring: (v: number) => v,
+    useReducedMotion: () => false,
+  };
+});
+jest.mock('expo-haptics', () => ({
+  impactAsync: jest.fn(() => Promise.resolve()),
+  ImpactFeedbackStyle: { Light: 'light' },
+}));
