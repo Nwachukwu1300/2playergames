@@ -1,25 +1,82 @@
+import { useEffect, useState } from 'react';
+import { BackHandler, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Fredoka_600SemiBold, Fredoka_700Bold } from '@expo-google-fonts/fredoka';
 import { Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold } from '@expo-google-fonts/nunito';
-import { View } from 'react-native';
-import { ComponentShowcase } from './src/screens/ComponentShowcase';
+import { PlayableId } from './src/engine/registry';
+import { GamePage, Seating } from './src/screens/GamePage';
+import { Home } from './src/screens/Home';
+import { Match } from './src/screens/Match';
+import { Result } from './src/screens/Result';
+import { History, loadHistory, MatchRecord, saveHistory } from './src/store/history';
 import { colors } from './src/theme/tokens';
 
+type Route =
+  | { name: 'home' }
+  | { name: 'game'; id: PlayableId }
+  | { name: 'match'; id: PlayableId; seating: Seating; key: number }
+  | { name: 'result'; record: MatchRecord; seating: Seating };
+
 export default function App() {
-  const [loaded] = useFonts({
-    Fredoka_600SemiBold,
-    Fredoka_700Bold,
-    Nunito_400Regular,
-    Nunito_600SemiBold,
-    Nunito_700Bold,
-    Nunito_800ExtraBold,
-  });
-  if (!loaded) return <View style={{ flex: 1, backgroundColor: colors.cream }} />;
+  const [loaded] = useFonts({ Fredoka_600SemiBold, Fredoka_700Bold, Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold });
+  const [history, setHistory] = useState<History | null>(null);
+  const [stack, setStack] = useState<Route[]>([{ name: 'home' }]);
+  const route = stack[stack.length - 1];
+
+  useEffect(() => {
+    loadHistory().then(setHistory);
+  }, []);
+
+  const update = (h: History) => {
+    setHistory(h);
+    // Keep playing even if the disk write fails; the match is still in memory.
+    saveHistory(h).catch((e) => console.warn('Could not save match history', e));
+  };
+
+  const push = (r: Route) => setStack((s) => [...s, r]);
+  const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+  const home = () => setStack([{ name: 'home' }]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (stack.length === 1) return false; // let Android close the app
+      route.name === 'result' ? home() : back();
+      return true;
+    });
+    return () => sub.remove();
+  }, [stack, route]);
+
+  if (!loaded || !history) return <View style={{ flex: 1, backgroundColor: colors.cream }} />;
+
   return (
-    <>
+    <SafeAreaProvider>
       <StatusBar style="dark" />
-      <ComponentShowcase />
-    </>
+      {route.name === 'home' && <Home history={history} onOpen={(id) => push({ name: 'game', id })} onRename={(names) => update({ ...history, names })} />}
+      {route.name === 'game' && <GamePage id={route.id} history={history} onBack={back} onStart={(seating) => push({ name: 'match', id: route.id, seating, key: Date.now() })} />}
+      {route.name === 'match' && (
+        <Match
+          key={route.key}
+          id={route.id}
+          seating={route.seating}
+          names={history.names}
+          onQuit={back}
+          onFinish={(record) => {
+            update({ ...history, matches: [...history.matches, record] });
+            // Replace the match with its result, so back from the result never re-enters a finished match.
+            setStack((s) => [...s.slice(0, -1), { name: 'result', record, seating: route.seating }]);
+          }}
+        />
+      )}
+      {route.name === 'result' && (
+        <Result
+          record={route.record}
+          history={history}
+          onHome={home}
+          onRematch={() => setStack((s) => [...s.slice(0, -1), { name: 'match', id: route.record.game, seating: route.seating, key: Date.now() }])}
+        />
+      )}
+    </SafeAreaProvider>
   );
 }

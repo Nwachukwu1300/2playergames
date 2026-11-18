@@ -43,8 +43,11 @@ export function ModePicker({
   onChange,
   disabled = false,
   forcePressed,
+  available,
 }: {
   value: PlayMode;
+  /** Modes that work yet; the rest show "Coming soon" and can't be picked. Default: all. */
+  available?: PlayMode[];
   onChange?: (m: PlayMode) => void;
   disabled?: boolean;
   /** Showcase only: draws this option in its pressed state. */
@@ -54,6 +57,7 @@ export function ModePicker({
     <View accessibilityRole="radiogroup" style={{ gap: 12 }}>
       {modes.map((m) => {
         const on = m.id === value;
+        const soon = available !== undefined && !available.includes(m.id);
         const text = on ? m.swatch.text : colors.ink;
         return (
           <Chunky
@@ -62,11 +66,11 @@ export function ModePicker({
             radius={radii.picker}
             lip={on ? shape.lip : shape.lipSmall}
             gloss={on}
-            disabled={disabled}
+            disabled={disabled || soon}
             forcePressed={forcePressed === m.id}
             onPress={() => onChange?.(m.id)}
             accessibilityRole="radio"
-            accessibilityLabel={`${m.label}. ${m.hint}`}
+            accessibilityLabel={`${m.label}. ${soon ? 'Coming soon' : m.hint}`}
             accessibilityState={{ selected: on, checked: on }}
             contentStyle={{ height: 70, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 13 }}
           >
@@ -84,7 +88,7 @@ export function ModePicker({
             </View>
             <View style={{ gap: 2, flexShrink: 1 }}>
               <Text style={{ fontFamily: fonts.displaySemi, fontSize: 21, color: text }}>{m.label}</Text>
-              <Text style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: text }}>{m.hint}</Text>
+              <Text style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: text }}>{soon ? 'Coming soon' : m.hint}</Text>
             </View>
           </Chunky>
         );

@@ -3,23 +3,20 @@ import Svg, { Path } from 'react-native-svg';
 import { Chunky } from './Chunky';
 import { colors, fonts, Player, playerSwatch, radii } from '../theme/tokens';
 
-function Avatar({ player, name }: { player: Player; name: string }) {
+/** Player avatar: circle for Player 1, rounded square for Player 2, with an ink lip and gloss. */
+export function Avatar({ player, name, size = 56 }: { player: Player; name: string; size?: number }) {
   const s = playerSwatch(player);
+  const radius = player === 1 ? size / 2 : Math.round(size * 0.29);
+  const lip = Math.max(4, Math.round(size / 14));
   return (
-    <View
-      style={{
-        width: 56,
-        height: 60,
-        paddingBottom: 4,
-      }}
-    >
-      <View style={{ position: 'absolute', left: 0, right: 0, top: 4, bottom: 0, borderRadius: player === 1 ? 28 : 16, backgroundColor: colors.ink }} />
+    <View style={{ width: size, height: size + lip }}>
+      <View style={{ position: 'absolute', left: 0, right: 0, top: lip, bottom: 0, borderRadius: radius, backgroundColor: colors.ink }} />
       <View
         style={{
-          width: 56,
-          height: 56,
-          borderRadius: player === 1 ? 28 : 16,
-          borderWidth: 3,
+          width: size,
+          height: size,
+          borderRadius: radius,
+          borderWidth: size > 80 ? 5 : 3,
           borderColor: colors.ink,
           backgroundColor: s.fill,
           alignItems: 'center',
@@ -27,14 +24,14 @@ function Avatar({ player, name }: { player: Player; name: string }) {
           overflow: 'hidden',
         }}
       >
-        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 6, backgroundColor: 'rgba(255,255,255,0.3)' }} />
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: Math.round(size / 9), backgroundColor: 'rgba(255,255,255,0.3)' }} />
         <Text
           style={{
             fontFamily: fonts.display,
-            fontSize: 24,
+            fontSize: Math.round(size * 0.43),
             color: '#FFFFFF',
             textShadowColor: colors.ink,
-            textShadowOffset: { width: 0, height: 2 },
+            textShadowOffset: { width: 0, height: size > 80 ? 4 : 2 },
             textShadowRadius: 0,
           }}
         >

@@ -47,6 +47,7 @@ const icons = {
   pause: 'M9 6v12M15 6v12',
   help: 'M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 18h.01',
   close: 'M6 6l12 12M18 6L6 18',
+  back: 'M15 5l-7 7 7 7',
 } as const;
 
 export function IconButton({

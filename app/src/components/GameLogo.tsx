@@ -14,6 +14,9 @@ export const games = {
   light: { name: 'Light vs Shadow', base: '#2E2A6B', lip: '#1A1745', ribbon: '#FF6FA8', fs: 19 },
   react: { name: 'Reaction Duel', base: '#FF5A5F', lip: '#D9383D', ribbon: '#FFD23F', fs: 22 },
   auction: { name: 'The Auction', base: '#2EC4B6', lip: '#1E9A8F', ribbon: '#FF9F1C', fs: 24 },
+  // Not on the moodboard; drawn in the same style for Stage 3.
+  dots: { name: 'Dots and Boxes', base: '#7ED957', lip: '#56B030', ribbon: '#A48BFF', fs: 20 },
+  rps: { name: 'Rock Paper Scissors', base: '#FF8A5B', lip: '#DB6635', ribbon: '#2563EB', fs: 16 },
 } as const;
 
 export type GameId = keyof typeof games;
