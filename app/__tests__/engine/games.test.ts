@@ -1,0 +1,239 @@
+/** @jest-environment node */
+import { Game, load, Outcome, play, save, Seat } from '../../src/engine/core';
+import { COLS, connect4 as c4, ROWS, winningLine } from '../../src/engine/games/connect4';
+import { boxEdges, dotsAndBoxes as dots, EDGES, scores } from '../../src/engine/games/dotsAndBoxes';
+import { PICKS, rockPaperScissors as rps } from '../../src/engine/games/rockPaperScissors';
+import { FIRST_TO, matchWinner, newMatch, playerInSeat, recordRound } from '../../src/engine/match';
+import { playable, playableIds } from '../../src/engine/registry';
+
+/** Plays moves for whoever is to move, failing loudly on any rejected move. */
+function run<S, M>(game: Game<S, M, any>, moves: M[], s = game.setup()): S {
+  for (const [i, m] of moves.entries()) {
+    const o = game.outcome(s);
+    if (o.status !== 'playing') throw new Error(`move ${i}: game already over`);
+    const r = play(game, s, o.toMove[0], m);
+    if (!r.ok) throw new Error(`move ${i} (${JSON.stringify(m)}) rejected: ${r.error}`);
+    s = r.state;
+  }
+  return s;
+}
+
+/** Plays many seeded random games to the end; returns how each ended. */
+function randomGames<S>(game: Game<S, any, any>, n: number, check: (s: S) => void = () => {}): Outcome[] {
+  let seed = 7;
+  const rand = (k: number) => (seed = (seed * 1103515245 + 12345) % 2 ** 31) % k;
+  const ends: Outcome[] = [];
+  for (let g = 0; g < n; g++) {
+    let s = game.setup();
+    for (let steps = 0; ; steps++) {
+      if (steps > 500) throw new Error('game never ended');
+      const o = game.outcome(s);
+      if (o.status !== 'playing') {
+        ends.push(o);
+        break;
+      }
+      const seat = o.toMove[rand(o.toMove.length)];
+      const ms = game.moves(s, seat);
+      const r = play(game, s, seat, ms[rand(ms.length)]);
+      if (!r.ok) throw new Error(r.error);
+      s = r.state;
+      check(s);
+    }
+    expect(game.isState(s)).toBe(true);
+    expect(load(game, save(game, s))).toEqual(s);
+  }
+  return ends;
+}
+
+describe('Connect 4', () => {
+  test('discs stack from the bottom and turns alternate', () => {
+    const s = run(c4, [3, 3]);
+    expect(s.board[3]).toEqual([1, 2]);
+    expect(s.turn).toBe(1);
+  });
+
+  test.each([
+    ['across', [0, 0, 1, 1, 2, 2, 3]],
+    ['up', [0, 1, 0, 1, 0, 1, 0]],
+    ['diagonal up', [0, 1, 1, 2, 2, 3, 2, 3, 3, 6, 3]],
+    ['diagonal down', [3, 2, 2, 1, 1, 0, 1, 0, 0, 6, 0]],
+  ])('player 1 wins %s', (_, moves) => {
+    const s = run(c4, moves);
+    expect(c4.outcome(s)).toEqual({ status: 'win', winner: 1 });
+    expect(winningLine(s.board)).toHaveLength(4);
+  });
+
+  test('a full column cannot take another disc', () => {
+    const s = run(c4, [0, 0, 0, 0, 0, 0]);
+    expect(c4.moves(s, 1)).not.toContain(0);
+    expect(play(c4, s, 1, 0)).toEqual({ ok: false, error: 'illegal-move' });
+  });
+
+  test('full board with no four is a draw', () => {
+    // Rows bottom-up: 1122112 / 2211221 / 1122112 / 2211221 / 1122112 / 2211221. 21 discs each, no four.
+    const row = (r: number) => (r % 2 === 0 ? '1122112' : '2211221');
+    const board = Array.from({ length: COLS }, (_, c) => Array.from({ length: ROWS }, (_, r) => Number(row(r)[c]) as Seat));
+    const s = { board, turn: 1 as Seat };
+    expect(c4.isState(s)).toBe(true);
+    expect(winningLine(s.board)).toBeNull();
+    expect(c4.outcome(s)).toEqual({ status: 'draw' });
+  });
+
+  test('rejects garbage and out-of-turn moves', () => {
+    expect(play(c4, c4.setup(), 1, 7)).toEqual({ ok: false, error: 'illegal-move' });
+    expect(play(c4, c4.setup(), 1, '3')).toEqual({ ok: false, error: 'illegal-move' });
+    expect(play(c4, c4.setup(), 2, 3)).toEqual({ ok: false, error: 'not-your-turn' });
+  });
+
+  test('rejects tampered saves', () => {
+    const bad = (state: unknown) => load(c4, JSON.stringify({ game: 'c4', v: 1, state }));
+    expect(bad({ board: [[2, 2]], turn: 1 })).toBeNull();
+    expect(bad({ board: [[1, 1, 1, 1, 1, 1, 1], [], [], [], [], [], []], turn: 2 })).toBeNull();
+    expect(bad({ board: [[2], [], [], [], [], [], []], turn: 1 })).toBeNull();
+  });
+
+  test('random games end within 42 moves and save cleanly', () => {
+    const ends = randomGames(c4, 300);
+    expect(ends.some((o) => o.status === 'win')).toBe(true);
+  });
+});
+
+describe('Dots and Boxes', () => {
+  test('drawing a line that closes nothing passes the turn', () => {
+    expect(run(dots, [0]).turn).toBe(2);
+  });
+
+  test('closing a box scores it and keeps the turn', () => {
+    const [top, bottom, left, right] = boxEdges(0, 0);
+    const s = run(dots, [top, bottom, left, right]); // P1, P2, P1, P2 closes it
+    expect(s.boxes[0]).toBe(2);
+    expect(s.turn).toBe(2);
+    expect(scores(s)).toEqual([0, 1]);
+  });
+
+  test('one line can close two boxes at once', () => {
+    // Box (0,0) and (0,1) share the vertical edge between them; draw everything else first.
+    const shared = boxEdges(0, 0)[3];
+    const others = [...boxEdges(0, 0), ...boxEdges(0, 1)].filter((e, i, a) => e !== shared && a.indexOf(e) === i);
+    const s = run(dots, [...others, shared]); // 6 lines, then P1 draws the shared one
+    expect(s.boxes[0]).toBe(1);
+    expect(s.boxes[1]).toBe(1);
+  });
+
+  test('a drawn line cannot be drawn again', () => {
+    expect(play(dots, run(dots, [5]), 2, 5)).toEqual({ ok: false, error: 'illegal-move' });
+    expect(play(dots, dots.setup(), 1, EDGES)).toEqual({ ok: false, error: 'illegal-move' });
+  });
+
+  test('rejects a save where a box owner does not match its edges', () => {
+    const s = dots.setup();
+    s.boxes[0] = 1;
+    expect(load(dots, save(dots, s))).toBeNull();
+  });
+
+  test('random games end with every box owned and the right winner', () => {
+    let seen = 0;
+    randomGames(dots, 300, (s) => {
+      if (dots.outcome(s).status === 'playing') return;
+      seen++;
+      const [a, b] = scores(s);
+      expect(a + b).toBe(9);
+      expect(dots.outcome(s)).toEqual(a > b ? { status: 'win', winner: 1 } : { status: 'win', winner: 2 });
+    });
+    expect(seen).toBe(300); // 9 boxes, so never a tie
+  });
+});
+
+describe('Rock Paper Scissors', () => {
+  test('both players move at the same time', () => {
+    expect(rps.outcome(rps.setup())).toEqual({ status: 'playing', toMove: [1, 2] });
+    expect(rps.outcome(run(rps, ['rock']))).toEqual({ status: 'playing', toMove: [2] });
+  });
+
+  test.each([
+    ['rock', 'scissors', 1],
+    ['scissors', 'paper', 1],
+    ['paper', 'rock', 1],
+    ['scissors', 'rock', 2],
+  ] as const)('%s vs %s → player %d wins', (a, b, w) => {
+    let s = play(rps, rps.setup(), 1, a);
+    if (!s.ok) throw new Error();
+    const t = play(rps, s.state, 2, b);
+    if (!t.ok) throw new Error();
+    expect(rps.outcome(t.state)).toEqual({ status: 'win', winner: w });
+  });
+
+  test('same pick is a draw', () => {
+    expect(rps.outcome(run(rps, ['paper', 'paper']))).toEqual({ status: 'draw' });
+  });
+
+  test('a player cannot change their pick', () => {
+    const r = play(rps, rps.setup(), 1, 'rock');
+    if (!r.ok) throw new Error();
+    expect(play(rps, r.state, 1, 'paper')).toEqual({ ok: false, error: 'not-your-turn' });
+  });
+
+  test('neither player can see the rival pick until both are in', () => {
+    for (const first of [1, 2] as Seat[]) {
+      for (const pick of PICKS) {
+        const r = play(rps, rps.setup(), first, pick);
+        if (!r.ok) throw new Error();
+        const rival = (first === 1 ? 2 : 1) as Seat;
+        const v = rps.view(r.state, rival);
+        expect(v).toEqual({ mine: null, theirs: null, rivalLockedIn: true });
+        expect(JSON.stringify(v)).not.toContain(pick);
+        expect(rps.view(r.state, first)).toEqual({ mine: pick, theirs: null, rivalLockedIn: false });
+      }
+    }
+    const done = run(rps, ['rock', 'paper']);
+    expect(rps.view(done, 1)).toEqual({ mine: 'rock', theirs: 'paper', rivalLockedIn: true });
+  });
+
+  test('rejects garbage picks and saves', () => {
+    expect(play(rps, rps.setup(), 1, 'lizard')).toEqual({ ok: false, error: 'illegal-move' });
+    expect(load(rps, JSON.stringify({ game: 'rps', v: 1, state: { picks: { 1: 'spock', 2: null } } }))).toBeNull();
+  });
+});
+
+describe('match', () => {
+  const win = (winner: Seat): Outcome => ({ status: 'win', winner });
+
+  test('players swap seats every round so the first move alternates', () => {
+    const m1 = newMatch();
+    expect(playerInSeat(m1, 1)).toBe(1);
+    const m2 = recordRound(m1, { status: 'draw' });
+    expect(playerInSeat(m2, 1)).toBe(2);
+    expect(playerInSeat(m2, 2)).toBe(1);
+  });
+
+  test('wins count by player, not seat', () => {
+    // Round 2: seat 1 is Player 2, so a seat-1 win goes to Player 2.
+    const m = recordRound(recordRound(newMatch(), win(1)), win(1));
+    expect(m.wins).toEqual([1, 1]);
+  });
+
+  test('draws replay the round without a win', () => {
+    const m = recordRound(newMatch(), { status: 'draw' });
+    expect(m).toEqual({ wins: [0, 0], round: 2, draws: 1 });
+  });
+
+  test(`first to ${FIRST_TO} takes the match`, () => {
+    let m = newMatch();
+    // Player 1 wins every round regardless of which seat they hold.
+    for (let i = 0; i < FIRST_TO; i++) {
+      expect(matchWinner(m)).toBeNull();
+      const seatOfP1 = playerInSeat(m, 1) === 1 ? 1 : 2;
+      m = recordRound(m, win(seatOfP1));
+    }
+    expect(matchWinner(m)).toBe(1);
+  });
+
+  test('an unfinished round changes nothing', () => {
+    const m = newMatch();
+    expect(recordRound(m, { status: 'playing', toMove: [1] })).toBe(m);
+  });
+});
+
+test('registry ids match each game id', () => {
+  for (const id of playableIds) expect(playable[id].game.id).toBe(id);
+});
