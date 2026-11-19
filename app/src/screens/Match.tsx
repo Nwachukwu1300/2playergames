@@ -1,18 +1,21 @@
-import { ComponentType, useRef, useState } from 'react';
+import { ComponentType, useEffect, useRef, useState } from 'react';
 import { Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DotGround } from '../components/Backdrops';
 import { Button, IconButton } from '../components/Button';
 import { Avatar } from '../components/RivalryCard';
+import { ConnectionPill } from '../components/ConnectionPill';
 import { BoardProps } from '../boards/shared';
 import { C4Board } from '../boards/C4Board';
 import { DotsBoard } from '../boards/DotsBoard';
 import { RpsPad } from '../boards/RpsPad';
 import { TttBoard } from '../boards/TttBoard';
-import { Game, Outcome, play, Seat } from '../engine/core';
-import { FIRST_TO, matchWinner, MatchScore, newMatch, playerInSeat, recordRound, seatOfPlayer } from '../engine/match';
-import { playable, PlayableId } from '../engine/registry';
+import { Seat } from '../engine/core';
+import { FIRST_TO, matchWinner, playerInSeat, recordRound, seatOfPlayer } from '../engine/match';
+import { PlayableId } from '../engine/registry';
 import { MatchRecord } from '../store/history';
+import type { Net } from '../net/local';
+import { useSession } from '../net/session';
 import { colors, fonts, Player, playerSwatch } from '../theme/tokens';
 import { Seating } from './GamePage';
 
@@ -23,58 +26,85 @@ const boards: Record<PlayableId, ComponentType<BoardProps<any>>> = {
   rps: RpsPad,
 };
 
+/** How long a dropped rival gets before we call the connection lost (matches the joiner's own give-up time). */
+const RIVAL_GRACE_MS = 30000;
+
 export function Match({
   id,
   seating,
-  names,
+  names: localNames,
+  net,
   onFinish,
   onQuit,
 }: {
   id: PlayableId;
+  /** Same device only; two phones each show their own side. */
   seating: Seating;
   names: [string, string];
+  /** Present for a two phone match. */
+  net?: Net;
   onFinish: (record: MatchRecord) => void;
   onQuit: () => void;
 }) {
-  // The registry pairs each game with its own state type; the screen only passes state back to that same game.
-  const game = playable[id].game as Game<any, any, any>;
-  const Board = boards[id];
+  const session = useSession(id, localNames, net);
+  const { snap, me } = session;
+  const { match, state, outcome, names } = snap;
+  const Board = boards[snap.game];
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const faceToFace = seating === 'face';
-
-  const [match, setMatch] = useState<MatchScore>(newMatch);
-  const [state, setState] = useState<unknown>(() => game.setup());
-  const moves = useRef(0);
+  const faceToFace = me === null && seating === 'face';
   const started = useRef(Date.now());
 
-  const outcome: Outcome = game.outcome(state);
   const roundOver = outcome.status !== 'playing';
   const after = roundOver ? recordRound(match, outcome) : match;
   const champ = matchWinner(after);
   const playerOf = (seat: Seat): Player => playerInSeat(match, seat);
+  // On two phones you are always at the bottom.
+  const bottom: Player = me ?? 1;
+  const top: Player = bottom === 1 ? 2 : 1;
+
+  const rivalAway = me !== null && snap.away[top - 1];
+  const [rivalGone, setRivalGone] = useState(false);
+  useEffect(() => {
+    setRivalGone(false);
+    if (!rivalAway) return;
+    const t = setTimeout(() => setRivalGone(true), RIVAL_GRACE_MS);
+    return () => clearTimeout(t);
+  }, [rivalAway]);
 
   const onMove = (seat: Seat, move: unknown) => {
-    const r = play(game, state, seat, move);
-    if (!r.ok) return; // the board only offers legal moves; a stale double tap just does nothing
-    moves.current++;
-    setState(r.state);
+    if (me !== null && playerOf(seat) !== me) return; // not your piece to move
+    session.move(seat, move);
   };
 
   const next = () => {
     if (champ) {
-      onFinish({ game: id, p1: names[0], p2: names[1], winner: champ, wins: after.wins, moves: moves.current, ms: Date.now() - started.current, at: Date.now() });
+      onFinish({ game: snap.game, p1: names[0], p2: names[1], winner: champ, wins: after.wins, moves: snap.moves, ms: Date.now() - started.current, at: Date.now() });
       return;
     }
-    setMatch(after);
-    setState(game.setup());
+    session.next();
   };
 
   const status = (p: Player): string => {
     if (outcome.status === 'draw') return 'Draw!';
     if (outcome.status === 'win') return playerInSeat(match, outcome.winner) === p ? 'Round won!' : 'Round lost';
-    return outcome.toMove.includes(seatOfPlayer(match, p)) ? 'Your turn!' : 'Waiting…';
+    const toMove = outcome.toMove.includes(seatOfPlayer(match, p));
+    if (me !== null && p !== me) return toMove ? 'Thinking…' : 'Waiting…';
+    return toMove ? 'Your turn!' : 'Waiting…';
   };
+
+  // The one line that tells you something is wrong with the connection, most serious first.
+  const problem =
+    session.status === 'lost'
+      ? 'Connection lost. Check you are both on the same WiFi.'
+      : session.status === 'reconnecting'
+        ? 'Reconnecting…'
+        : rivalGone
+          ? `${names[top - 1]} has not come back.`
+          : rivalAway
+            ? `${names[top - 1]} dropped. Waiting for them…`
+            : null;
+  const pill = session.status === 'connected' ? (net?.mode === 'online' ? 'online' : 'local') : 'reconnecting';
 
   const roundText =
     outcome.status === 'win'
@@ -95,7 +125,7 @@ export function Match({
       </View>
 
       <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, paddingTop: insets.top + 10, paddingBottom: insets.bottom + 10, paddingHorizontal: 16, justifyContent: 'space-between' }}>
-        <Strip player={2} name={names[1]} wins={after.wins[1]} status={status(2)} flipped={faceToFace} />
+        <Strip player={top} name={names[top - 1]} wins={after.wins[top - 1]} status={status(top)} flipped={faceToFace} />
 
         <View style={{ alignItems: 'center', gap: 14 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch', justifyContent: 'center' }}>
@@ -109,14 +139,25 @@ export function Match({
             </View>
           </View>
 
-          <Board key={`${match.round}`} state={state} playerOf={playerOf} onMove={onMove} size={boardSize} names={names} faceToFace={faceToFace} />
+          {me !== null && (
+            <View style={{ alignItems: 'center', gap: 8 }}>
+              <ConnectionPill state={pill} />
+              {problem && (
+                <Text accessibilityLiveRegion="assertive" style={{ fontFamily: fonts.bodyHeavy, fontSize: 15, color: colors.ink, textAlign: 'center', maxWidth: boardSize }}>
+                  {problem}
+                </Text>
+              )}
+            </View>
+          )}
+
+          <Board key={`${match.round}`} state={state} outcome={outcome} me={me} playerOf={playerOf} onMove={onMove} size={boardSize} names={names} faceToFace={faceToFace} />
 
           <View style={{ height: 62, width: boardSize, justifyContent: 'center' }}>
             {roundOver && <Button label={champ ? 'See who won!' : 'Next round'} variant={champ ? 'sunny' : 'plain'} onPress={next} />}
           </View>
         </View>
 
-        <Strip player={1} name={names[0]} wins={after.wins[0]} status={status(1)} flipped={false} />
+        <Strip player={bottom} name={names[bottom - 1]} wins={after.wins[bottom - 1]} status={status(bottom)} flipped={false} />
       </View>
     </View>
   );

@@ -4,7 +4,8 @@ import { matchWinner, playerInSeat, recordRound } from '../../src/engine/match';
 import { playable, playableIds } from '../../src/engine/registry';
 import { Client, inProcess } from '../../src/net/client';
 import { encode, lineReader, MAX_MESSAGE, parseClient } from '../../src/net/protocol';
-import { Referee } from '../../src/net/referee';
+import { cleanCode, hostFromCode, makeCode, qrValue, readCode, readQr } from '../../src/net/code';
+import { MAX_MISSES, Referee } from '../../src/net/referee';
 import { Room } from '../../src/net/room';
 
 /** A room with both players in. */
@@ -174,6 +175,15 @@ describe('Referee + Client', () => {
     [a, b].forEach((x) => x.close());
   });
 
+  it('locks the room after too many wrong codes', async () => {
+    const referee = new Referee(Room.create('ttt'), 'SECRET');
+    const dial = inProcess((l) => referee.connect(l));
+    for (let i = 0; i < MAX_MISSES; i++) new Client(dial, { room: `G${i}`, token: 'guess-tok', name: 'G' });
+    const real = new Client(dial, { room: 'SECRET', token: 'real-tok', name: 'R' });
+    await flush();
+    expect([real.status, real.error]).toEqual(['rejected', 'locked']);
+  });
+
   it('says the connection is lost when the referee stays gone', async () => {
     let up = true;
     const referee = new Referee(Room.create('ttt'), 'S');
@@ -202,5 +212,27 @@ describe('Referee + Client', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(c.status).toBe('connected'); // it kept trying and came back
     c.close();
+  });
+});
+
+describe('room codes', () => {
+  it('round trips the host address through the 4 character code', () => {
+    for (const last of [0, 1, 37, 128, 255]) {
+      const code = makeCode(last, 2345);
+      expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}$/);
+      expect(readCode(code)).toBe(last);
+      expect(hostFromCode(code, '192.168.1.20')).toBe(`192.168.1.${last}`);
+    }
+    expect(hostFromCode(makeCode(1), '172.20.10.3')).toBe('172.20.10.1'); // iPhone hotspot
+    expect(readCode('ABC')).toBeNull();
+    expect(readCode('AB0D')).toBeNull(); // 0 is never used
+    expect(hostFromCode('ABCD', '0.0.0.0')).toBeNull();
+    expect(cleanCode(' ab c-d ')).toBe('ABCD');
+  });
+
+  it('reads only well formed QR codes', () => {
+    expect(readQr(qrValue('10.0.0.7', 'K7QZ'))).toEqual({ ip: '10.0.0.7', code: 'K7QZ' });
+    expect(readQr('twoplayergames://local/10.0.0.999/K7QZ')).toBeNull();
+    expect(readQr('https://evil.example/K7QZ')).toBeNull();
   });
 });

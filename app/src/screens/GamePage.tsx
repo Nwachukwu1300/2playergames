@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sunburst } from '../components/Backdrops';
 import { Button, IconButton } from '../components/Button';
 import { GameLogo, games } from '../components/GameLogo';
-import { ModePicker } from '../components/ModePicker';
+import { ModePicker, PlayMode } from '../components/ModePicker';
 import { tick } from '../boards/shared';
 import { playable, PlayableId } from '../engine/registry';
 import { History, rivalry } from '../store/history';
@@ -22,13 +22,16 @@ export function GamePage({
   history,
   onBack,
   onStart,
+  onLobby,
 }: {
   id: PlayableId;
   history: History;
   onBack: () => void;
   onStart: (seating: Seating) => void;
+  onLobby: (role: 'host' | 'join') => void;
 }) {
   const insets = useSafeAreaInsets();
+  const [mode, setMode] = useState<PlayMode>('same');
   const [seating, setSeating] = useState<Seating>('face');
   const [p1, p2] = history.names;
   const h2h = rivalry(history, p1, p2, id).score;
@@ -61,8 +64,16 @@ export function GamePage({
           </View>
 
           <Text style={{ fontFamily: fonts.bodyHeavy, fontSize: 14, letterSpacing: 1.5, color: colors.muted }}>HOW TO PLAY</Text>
-          <ModePicker value="same" available={['same']} />
+          <ModePicker value={mode} onChange={setMode} available={['same', 'local']} />
 
+          {mode === 'local' && (
+            <View style={{ gap: 12 }}>
+              <Button label="Host a room" variant="sunny" onPress={() => onLobby('host')} />
+              <Button label="Join a room" variant="plain" onPress={() => onLobby('join')} />
+            </View>
+          )}
+
+          {mode === 'same' && (
           <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: 10 }}>
             {seatings.map((s) => {
               const on = s.id === seating;
@@ -84,8 +95,9 @@ export function GamePage({
               );
             })}
           </View>
+          )}
 
-          <Button label="Start match!" variant="sunny" onPress={() => onStart(seating)} />
+          {mode === 'same' && <Button label="Start match!" variant="sunny" onPress={() => onStart(seating)} />}
         </View>
       </ScrollView>
     </View>

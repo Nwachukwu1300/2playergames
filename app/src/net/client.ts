@@ -10,7 +10,7 @@ export type ClientStatus = 'connecting' | 'connected' | 'reconnecting' | 'lost' 
 export class Client {
   snap: Snapshot | null = null;
   status: ClientStatus = 'connecting';
-  /** Why the referee turned us away ('full', 'wrong-room'), or why the last move was refused. */
+  /** Why the referee turned us away ('full', 'wrong-room', 'locked'), or why the last move was refused. */
   error: string | null = null;
 
   private link: Link | null = null;
@@ -25,7 +25,8 @@ export class Client {
   constructor(
     private dial: Dial,
     private hello: Omit<Hello, 't'>,
-    private onUpdate: () => void,
+    /** The screen showing this match sets this to re-render. */
+    public onUpdate: () => void = () => {},
     private opts = { retryMs: 2000, giveUpMs: 30000 },
   ) {
     this.open();
@@ -73,7 +74,7 @@ export class Client {
       if (this.giveUp) clearTimeout(this.giveUp);
       this.giveUp = null;
       if (this.pending && m.snap.ack === this.pending.id) this.pending = null;
-    } else if (m.code === 'full' || m.code === 'wrong-room') {
+    } else if (m.code === 'full' || m.code === 'wrong-room' || m.code === 'locked') {
       this.status = 'rejected';
       this.error = m.code;
       this.close();

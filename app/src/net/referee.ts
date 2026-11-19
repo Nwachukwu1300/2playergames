@@ -3,8 +3,13 @@ import { Seat } from '../engine/core';
 import { encode, Link, parseClient } from './protocol';
 import { Room } from './room';
 
+/** 20 guesses at a 12 bit local code is a 0.5% chance; the host makes a new room after that. */
+export const MAX_MISSES = 20;
+
 export class Referee {
   private links: [Link | null, Link | null] = [null, null];
+  /** Wrong room codes so far. The typed local code is short, so stop guessing early. */
+  private misses = 0;
 
   /** `secret` must match the room in each hello, so a phone can't wander into the wrong room. */
   constructor(
@@ -26,7 +31,12 @@ export class Referee {
         const msg = parseClient(text);
         if (!msg) return;
         if (msg.t === 'hello') {
-          if (msg.room !== this.secret) return fail('wrong-room');
+          const seated = this.room.data.players.some((p) => p?.token === msg.token);
+          if (this.misses >= MAX_MISSES && !seated) return fail('locked'); // players already in can still reconnect
+          if (msg.room !== this.secret) {
+            this.misses++;
+            return fail('wrong-room');
+          }
           const p = this.room.join(msg.token, msg.name);
           if (p === null) return fail('full');
           const old = this.links[p - 1];

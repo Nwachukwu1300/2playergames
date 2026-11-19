@@ -1,12 +1,17 @@
 import { ReactNode } from 'react';
 import { View, ViewStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Seat } from '../engine/core';
+import { Outcome, Seat } from '../engine/core';
 import { colors, Player, playerSwatch } from '../theme/tokens';
 
 /** What the match screen hands every board. */
 export type BoardProps<S> = {
+  /** What this phone may see: the whole state on a shared phone, this player's view on two phones. */
   state: S;
+  /** From the referee, since a view can hide what decides it (Rock Paper Scissors). */
+  outcome: Outcome;
+  /** The player on this phone, or null when both share it. */
+  me: Player | null;
   /** Which player (colour and shape) holds an engine seat this round. */
   playerOf: (seat: Seat) => Player;
   onMove: (seat: Seat, move: unknown) => void;

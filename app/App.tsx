@@ -8,7 +8,9 @@ import { Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraB
 import { PlayableId } from './src/engine/registry';
 import { GamePage, Seating } from './src/screens/GamePage';
 import { Home } from './src/screens/Home';
+import { Lobby } from './src/screens/Lobby';
 import { Match } from './src/screens/Match';
+import type { Net } from './src/net/local';
 import { Result } from './src/screens/Result';
 import { History, loadHistory, MatchRecord, saveHistory } from './src/store/history';
 import { colors } from './src/theme/tokens';
@@ -16,8 +18,9 @@ import { colors } from './src/theme/tokens';
 type Route =
   | { name: 'home' }
   | { name: 'game'; id: PlayableId }
-  | { name: 'match'; id: PlayableId; seating: Seating; key: number }
-  | { name: 'result'; record: MatchRecord; seating: Seating };
+  | { name: 'lobby'; id: PlayableId; role: 'host' | 'join' }
+  | { name: 'match'; id: PlayableId; seating: Seating; key: number; net?: Net }
+  | { name: 'result'; record: MatchRecord; seating: Seating; twoPhones: boolean };
 
 export default function App() {
   const [loaded] = useFonts({ Fredoka_600SemiBold, Fredoka_700Bold, Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold });
@@ -42,6 +45,7 @@ export default function App() {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (stack.length === 1) return false; // let Android close the app
+      if (route.name === 'match') route.net?.stop();
       route.name === 'result' ? home() : back();
       return true;
     });
@@ -54,18 +58,41 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="dark" />
       {route.name === 'home' && <Home history={history} onOpen={(id) => push({ name: 'game', id })} onRename={(names) => update({ ...history, names })} />}
-      {route.name === 'game' && <GamePage id={route.id} history={history} onBack={back} onStart={(seating) => push({ name: 'match', id: route.id, seating, key: Date.now() })} />}
+      {route.name === 'game' && (
+        <GamePage
+          id={route.id}
+          history={history}
+          onBack={back}
+          onStart={(seating) => push({ name: 'match', id: route.id, seating, key: Date.now() })}
+          onLobby={(role) => push({ name: 'lobby', id: route.id, role })}
+        />
+      )}
+      {route.name === 'lobby' && (
+        <Lobby
+          id={route.id}
+          role={route.role}
+          name={history.names[0]}
+          onBack={back}
+          // Replace the lobby, so leaving the match goes back to the game page. The joiner plays the host's game.
+          onReady={(net) => setStack((s) => [...s.slice(0, -1), { name: 'match', id: net.client.snap!.game, seating: 'pass', key: Date.now(), net }])}
+        />
+      )}
       {route.name === 'match' && (
         <Match
           key={route.key}
           id={route.id}
           seating={route.seating}
           names={history.names}
-          onQuit={back}
+          net={route.net}
+          onQuit={() => {
+            route.net?.stop();
+            back();
+          }}
           onFinish={(record) => {
+            route.net?.stop();
             update({ ...history, matches: [...history.matches, record] });
             // Replace the match with its result, so back from the result never re-enters a finished match.
-            setStack((s) => [...s.slice(0, -1), { name: 'result', record, seating: route.seating }]);
+            setStack((s) => [...s.slice(0, -1), { name: 'result', record, seating: route.seating, twoPhones: !!route.net }]);
           }}
         />
       )}
@@ -74,7 +101,12 @@ export default function App() {
           record={route.record}
           history={history}
           onHome={home}
-          onRematch={() => setStack((s) => [...s.slice(0, -1), { name: 'match', id: route.record.game, seating: route.seating, key: Date.now() }])}
+          // shortcut: a two phone rematch goes back to the game page to host or join again; keep the room open for a one tap rematch later.
+          onRematch={() =>
+            route.twoPhones
+              ? setStack([{ name: 'home' }, { name: 'game', id: route.record.game }])
+              : setStack((s) => [...s.slice(0, -1), { name: 'match', id: route.record.game, seating: route.seating, key: Date.now() }])
+          }
         />
       )}
     </SafeAreaProvider>

@@ -7,7 +7,11 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.nwachukwu1300.twoplayergames",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Lets two phones on the same WiFi or hotspot play a match together, no internet needed."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -16,14 +20,24 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.nwachukwu1300.twoplayergames"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-font",
-      "expo-splash-screen"
-    ]
+      "expo-splash-screen",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Scan your friend’s room QR code to join their match.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
+    "scheme": "twoplayergames"
   }
 }
