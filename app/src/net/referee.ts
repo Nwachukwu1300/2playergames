@@ -3,13 +3,15 @@ import { Seat } from '../engine/core';
 import { encode, Link, parseClient } from './protocol';
 import { Room } from './room';
 
-/** 20 guesses at a 12 bit local code is a 0.5% chance; the host makes a new room after that. */
-export const MAX_MISSES = 20;
+/** Wrong codes one address may try before it has to wait. */
+export const FREE_MISSES = 5;
+/** After the free tries, each wrong code doubles the wait, up to this. Guessing all 4096 local codes takes hours. */
+const MAX_WAIT_MS = 60_000;
 
 export class Referee {
   private links: [Link | null, Link | null] = [null, null];
-  /** Wrong room codes so far. The typed local code is short, so stop guessing early. */
-  private misses = 0;
+  /** Wrong codes per remote address. Per address, so someone guessing can't lock the real friend out. */
+  private misses = new Map<string, { count: number; until: number }>();
 
   /** `secret` must match the room in each hello, so a phone can't wander into the wrong room. */
   constructor(
@@ -18,8 +20,11 @@ export class Referee {
     private onChange?: () => void,
   ) {}
 
-  /** Call for each new connection; feed it every incoming message and tell it when the connection ends. */
-  connect(link: Link): { receive: (text: string) => void; closed: () => void } {
+  /**
+   * Call for each new connection; feed it every incoming message and tell it when the connection ends.
+   * `from` is the remote address (none for the host's own in-process connection).
+   */
+  connect(link: Link, from?: string, now = Date.now): { receive: (text: string) => void; closed: () => void } {
     let me: Seat | null = null;
     const fail = (code: string) => {
       link.send(encode({ t: 'error', code }));
@@ -31,10 +36,14 @@ export class Referee {
         const msg = parseClient(text);
         if (!msg) return;
         if (msg.t === 'hello') {
-          const seated = this.room.data.players.some((p) => p?.token === msg.token);
-          if (this.misses >= MAX_MISSES && !seated) return fail('locked'); // players already in can still reconnect
+          const m = from === undefined ? undefined : this.misses.get(from);
+          if (m && now() < m.until) return fail('slow-down');
           if (msg.room !== this.secret) {
-            this.misses++;
+            if (from !== undefined) {
+              const count = (m?.count ?? 0) + 1;
+              const wait = count > FREE_MISSES ? Math.min(MAX_WAIT_MS, 1000 * 2 ** (count - FREE_MISSES - 1)) : 0;
+              this.misses.set(from, { count, until: now() + wait });
+            }
             return fail('wrong-room');
           }
           const p = this.room.join(msg.token, msg.name);

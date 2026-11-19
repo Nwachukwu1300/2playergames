@@ -23,7 +23,7 @@ const messages: Record<string, string> = {
   'bad-code': 'That isn’t a room code. Check it and try again.',
   full: 'That room already has two players.',
   'wrong-room': 'That code doesn’t match the room. Check it and try again.',
-  locked: 'Too many wrong codes. Ask your friend to make a new room.',
+  'slow-down': 'Too many wrong codes. Wait a minute, then try again.',
   'not-found': 'Couldn’t find that room. Check you’re on the same WiFi as the host.',
 };
 const say = (e: unknown) => messages[e instanceof Error ? e.message : String(e)] ?? 'Something went wrong. Try again.';

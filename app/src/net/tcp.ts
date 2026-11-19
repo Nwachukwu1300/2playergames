@@ -12,6 +12,7 @@ type Sock = {
   on(event: string, cb: (...args: any[]) => void): unknown;
   write(s: string): unknown;
   destroy(): unknown;
+  remoteAddress?: string;
 };
 
 /** Starts listening. Resolves once the port is open; rejects if it can't be (port taken, no network). */
@@ -21,7 +22,7 @@ export function hostTcp(referee: Referee, port = PORT): Promise<{ close: () => v
     const s = raw as unknown as Sock;
     socks.add(s);
     s.setEncoding('utf8');
-    const side = referee.connect({ send: (t) => s.write(t + '\n'), close: () => s.destroy() });
+    const side = referee.connect({ send: (t) => s.write(t + '\n'), close: () => s.destroy() }, s.remoteAddress ?? 'unknown');
     let done = false;
     const end = () => {
       if (done) return;

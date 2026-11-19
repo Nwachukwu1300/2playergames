@@ -5,7 +5,7 @@ import { playable, playableIds } from '../../src/engine/registry';
 import { Client, inProcess } from '../../src/net/client';
 import { encode, lineReader, MAX_MESSAGE, parseClient } from '../../src/net/protocol';
 import { cleanCode, hostFromCode, makeCode, qrValue, readCode, readQr } from '../../src/net/code';
-import { MAX_MISSES, Referee } from '../../src/net/referee';
+import { FREE_MISSES, Referee } from '../../src/net/referee';
 import { Room } from '../../src/net/room';
 
 /** A room with both players in. */
@@ -175,13 +175,27 @@ describe('Referee + Client', () => {
     [a, b].forEach((x) => x.close());
   });
 
-  it('locks the room after too many wrong codes', async () => {
+  it('slows down an address guessing codes without locking out anyone else', async () => {
+    let t = 0;
     const referee = new Referee(Room.create('ttt'), 'SECRET');
-    const dial = inProcess((l) => referee.connect(l));
-    for (let i = 0; i < MAX_MISSES; i++) new Client(dial, { room: `G${i}`, token: 'guess-tok', name: 'G' });
-    const real = new Client(dial, { room: 'SECRET', token: 'real-tok', name: 'R' });
+    const from = (addr: string) => inProcess((l) => referee.connect(l, addr, () => t));
+    const guess = (room: string) => new Client(from('10.0.0.66'), { room, token: 'guess-tok', name: 'G' });
+    for (let i = 0; i < FREE_MISSES + 1; i++) guess(`G${i}`);
     await flush();
-    expect([real.status, real.error]).toEqual(['rejected', 'locked']);
+    // Out of free tries: even the right code waits now, so guessing can't go fast.
+    const blocked = guess('SECRET');
+    await flush();
+    expect([blocked.status, blocked.error]).toEqual(['rejected', 'slow-down']);
+    // The real friend on another address gets straight in.
+    const real = new Client(from('10.0.0.7'), { room: 'SECRET', token: 'real-tok', name: 'R' });
+    await flush();
+    expect(real.status).toBe('connected');
+    // After the wait, the guesser may try again.
+    t += 1000;
+    const later = guess('NOPE');
+    await flush();
+    expect(later.error).toBe('wrong-room');
+    real.close();
   });
 
   it('says the connection is lost when the referee stays gone', async () => {
