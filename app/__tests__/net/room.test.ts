@@ -1,0 +1,206 @@
+/** @jest-environment node */
+import { Game } from '../../src/engine/core';
+import { matchWinner, playerInSeat, recordRound } from '../../src/engine/match';
+import { playable, playableIds } from '../../src/engine/registry';
+import { Client, inProcess } from '../../src/net/client';
+import { encode, lineReader, MAX_MESSAGE, parseClient } from '../../src/net/protocol';
+import { Referee } from '../../src/net/referee';
+import { Room } from '../../src/net/room';
+
+/** A room with both players in. */
+function fullRoom(id: (typeof playableIds)[number]) {
+  const room = Room.create(id);
+  expect(room.join('host-token', 'Ada')).toBe(1);
+  expect(room.join('guest-token', 'Bo')).toBe(2);
+  return room;
+}
+
+/** Plays rounds with seeded random legal moves until someone takes the match. Returns rounds played. */
+function playMatch(room: Room): number {
+  const game = playable[room.data.game].game as Game<any, any, any>;
+  let seed = 11;
+  const rand = (k: number) => (seed = (seed * 1103515245 + 12345) % 2 ** 31) % k;
+  let id = 0;
+  for (let rounds = 1; rounds < 100; rounds++) {
+    for (let steps = 0; ; steps++) {
+      if (steps > 500) throw new Error('round never ended');
+      const o = game.outcome(room.data.state);
+      if (o.status !== 'playing') break;
+      const seat = o.toMove[rand(o.toMove.length)];
+      const player = playerInSeat(room.data.match, seat);
+      const ms = game.moves(room.data.state, seat);
+      expect(room.move(player, `m${id++}`, ms[rand(ms.length)])).toBeNull();
+    }
+    const after = recordRound(room.data.match, game.outcome(room.data.state));
+    if (matchWinner(after)) return rounds;
+    expect(room.next(room.data.match.round)).toBe(true);
+  }
+  throw new Error('match never ended');
+}
+
+describe('Room', () => {
+  it.each(playableIds)('plays a whole match of %s', (id) => {
+    const room = fullRoom(id);
+    expect(playMatch(room)).toBeGreaterThanOrEqual(3);
+    // After the match is won, next starts a fresh one.
+    expect(room.next(room.data.match.round)).toBe(true);
+    expect(room.data.match).toEqual({ wins: [0, 0], round: 1, draws: 0 });
+  });
+
+  it('rejects out of turn and illegal moves', () => {
+    const room = fullRoom('ttt');
+    // Round 1: Player 1 holds seat 1 and moves first.
+    expect(room.move(2, 'a', 0)).toBe('not-your-turn');
+    expect(room.move(1, 'b', 9)).toBe('illegal-move');
+    expect(room.move(1, 'c', { evil: true })).toBe('illegal-move');
+    expect(room.move(1, 'd', 4)).toBeNull();
+    expect(room.move(2, 'e', 4)).toBe('illegal-move');
+  });
+
+  it('counts a move sent twice only once', () => {
+    const room = fullRoom('c4');
+    expect(room.move(1, 'x', 3)).toBeNull();
+    expect(room.move(1, 'x', 3)).toBe('duplicate');
+    expect(room.data.moves).toBe(1);
+    expect(room.snapshot(1).ack).toBe('x');
+  });
+
+  it('advances only once when both phones tap next', () => {
+    const room = fullRoom('ttt');
+    expect(room.next(1)).toBe(false); // round not over yet
+    for (const [p, cell] of [[1, 0], [2, 3], [1, 1], [2, 4], [1, 2]] as const) room.move(p, `${cell}`, cell);
+    expect(room.next(1)).toBe(true);
+    expect(room.next(1)).toBe(false);
+    expect(room.data.match.round).toBe(2);
+    expect(room.data.match.wins).toEqual([1, 0]);
+  });
+
+  it('never shows a Rock Paper Scissors pick to the rival before both are in', () => {
+    const room = fullRoom('rps');
+    room.move(1, 'p1', 'rock');
+    expect(JSON.stringify(room.snapshot(2))).not.toContain('rock');
+    expect(room.snapshot(2).state).toEqual({ mine: null, theirs: null, rivalLockedIn: true });
+    room.move(2, 'p2', 'paper');
+    expect(room.snapshot(2).state).toEqual({ mine: 'paper', theirs: 'rock', rivalLockedIn: true });
+  });
+
+  it('gives a returning token its seat back and turns away a third phone', () => {
+    const room = fullRoom('ttt');
+    expect(room.join('guest-token', 'Bo again')).toBe(2);
+    expect(room.join('stranger', 'Cy')).toBeNull();
+    expect(room.snapshot(1).names).toEqual(['Ada', 'Bo again']);
+  });
+
+  it('survives a save and restore as plain JSON (what the online server does)', () => {
+    const room = fullRoom('dots');
+    room.move(1, 'a', 0);
+    const back = new Room(JSON.parse(JSON.stringify(room.data)));
+    expect(back.move(1, 'a', 0)).toBe('duplicate');
+    expect(back.snapshot(2)).toEqual(room.snapshot(2));
+  });
+});
+
+describe('protocol', () => {
+  it('drops junk and oversized messages', () => {
+    expect(parseClient('not json')).toBeNull();
+    expect(parseClient('{"t":"hello","room":"","token":"x","name":"a"}')).toBeNull();
+    expect(parseClient(encode({ t: 'next', round: 1.5 }))).toBeNull();
+    expect(parseClient(encode({ t: 'hello', room: 'r', token: 't', name: '  ' + 'z'.repeat(40) }))).toEqual({ t: 'hello', room: 'r', token: 't', name: 'z'.repeat(24) });
+    const got: string[] = [];
+    const read = lineReader((l) => got.push(l));
+    read('{"a":');
+    read('1}\n{"b":2}\n');
+    read('x'.repeat(MAX_MESSAGE + 1));
+    read('\n{"c":3}\n');
+    expect(got).toEqual(['{"a":1}', '{"b":2}', '{"c":3}']);
+  });
+});
+
+describe('Referee + Client', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it('plays through the referee and resends an unconfirmed move after a drop', async () => {
+    const referee = new Referee(Room.create('ttt'), 'SECRET');
+    const host = new Client(inProcess((l) => referee.connect(l)), { room: 'SECRET', token: 'host-token', name: 'Ada' }, () => {}, { retryMs: 1, giveUpMs: 1000 });
+    // The guest's link loses everything it sends while `cut` is set, like a dead WiFi.
+    let cut = false;
+    let guestLink: { close: () => void } | null = null;
+    const guest = new Client(
+      (h) => {
+        const l = inProcess((x) => referee.connect(x))(h);
+        guestLink = l;
+        return { send: (t) => !cut && l.send(t), close: l.close };
+      },
+      { room: 'SECRET', token: 'guest-token', name: 'Bo' },
+      () => {},
+      { retryMs: 1, giveUpMs: 1000 },
+    );
+    await flush();
+    expect(guest.snap?.you).toBe(2);
+    expect(guest.snap?.names).toEqual(['Ada', 'Bo']);
+
+    host.move(4);
+    cut = true;
+    guest.move(0); // lost on the wire
+    expect(referee.room.data.moves).toBe(1);
+    guestLink!.close();
+    expect(host.snap?.away).toEqual([false, true]);
+    cut = false;
+    await flush();
+    await flush();
+    expect(guest.status).toBe('connected');
+    expect(referee.room.data.moves).toBe(2); // the resent move counted once
+    expect(host.snap?.away).toEqual([false, false]);
+
+    const before = referee.room.data.moves;
+    guest.move(1); // host's turn now, so refused
+    expect(guest.error).toBe('not-your-turn');
+    expect(referee.room.data.moves).toBe(before);
+    host.close();
+    guest.close();
+  });
+
+  it('turns away a wrong room code and a third phone', async () => {
+    const referee = new Referee(Room.create('ttt'), 'SECRET');
+    const dial = inProcess((l) => referee.connect(l));
+    const wrong = new Client(dial, { room: 'NOPE', token: 'a-token', name: 'A' }, () => {});
+    const a = new Client(dial, { room: 'SECRET', token: 'a-token', name: 'A' }, () => {});
+    const b = new Client(dial, { room: 'SECRET', token: 'b-token', name: 'B' }, () => {});
+    const c = new Client(dial, { room: 'SECRET', token: 'c-token', name: 'C' }, () => {});
+    await flush();
+    expect([wrong.status, wrong.error]).toEqual(['rejected', 'wrong-room']);
+    expect([c.status, c.error]).toEqual(['rejected', 'full']);
+    expect([a.status, b.status]).toEqual(['connected', 'connected']);
+    [a, b].forEach((x) => x.close());
+  });
+
+  it('says the connection is lost when the referee stays gone', async () => {
+    let up = true;
+    const referee = new Referee(Room.create('ttt'), 'S');
+    const dial = inProcess((l) => referee.connect(l));
+    const seen: string[] = [];
+    let link: { close: () => void } | null = null;
+    const c = new Client(
+      (h) => {
+        if (!up) {
+          queueMicrotask(h.onClose);
+          return { send: () => {}, close: () => {} };
+        }
+        return (link = dial(h));
+      },
+      { room: 'S', token: 'tok-1', name: 'A' },
+      () => seen.push(c.status),
+      { retryMs: 5, giveUpMs: 30 },
+    );
+    await flush();
+    up = false;
+    link!.close();
+    await new Promise((r) => setTimeout(r, 60));
+    expect(seen).toContain('reconnecting');
+    expect(c.status).toBe('lost');
+    up = true;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(c.status).toBe('connected'); // it kept trying and came back
+    c.close();
+  });
+});
