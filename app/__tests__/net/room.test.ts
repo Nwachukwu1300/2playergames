@@ -4,8 +4,8 @@ import { matchWinner, playerInSeat, recordRound } from '../../src/engine/match';
 import { playable, playableIds } from '../../src/engine/registry';
 import { Client, inProcess } from '../../src/net/client';
 import { encode, lineReader, MAX_MESSAGE, parseClient } from '../../src/net/protocol';
-import { cleanCode, hostFromCode, makeCode, qrValue, readCode, readQr } from '../../src/net/code';
-import { FREE_MISSES, Referee } from '../../src/net/referee';
+import { cleanCode, hostFromCode, KEY_LENGTH, makeCode, qrValue, readCode, readQr, toHex } from '../../src/net/code';
+import { FREE_MISSES, Referee, TYPED_BUDGET } from '../../src/net/referee';
 import { Room } from '../../src/net/room';
 
 /** A room with both players in. */
@@ -198,6 +198,28 @@ describe('Referee + Client', () => {
     real.close();
   });
 
+  it('turns the typed code off after too many wrong guesses, but the QR key still gets in', async () => {
+    const referee = new Referee(Room.create('ttt'), 'long-qr-key', undefined, 'K7QZ');
+    // One guess per address, so the per address wait never kicks in: only the room wide budget stops this.
+    const from = (addr: string) => inProcess((l) => referee.connect(l, addr));
+    for (let i = 0; i < TYPED_BUDGET; i++) new Client(from(`10.0.${i >> 8}.${i & 255}`), { room: `G${i}`, token: `g${i}`, name: 'G' });
+    await flush();
+    const typed = new Client(from('10.9.9.1'), { room: 'K7QZ', token: 'typed-tok', name: 'T' });
+    const scanned = new Client(from('10.9.9.2'), { room: 'long-qr-key', token: 'scan-tok', name: 'S' });
+    await flush();
+    expect([typed.status, typed.error]).toEqual(['rejected', 'typed-off']);
+    expect(scanned.status).toBe('connected');
+    scanned.close();
+  });
+
+  it('lets a phone in with the typed code before any guessing', async () => {
+    const referee = new Referee(Room.create('ttt'), 'long-qr-key', undefined, 'K7QZ');
+    const c = new Client(inProcess((l) => referee.connect(l, '10.0.0.5')), { room: 'K7QZ', token: 'tok-x', name: 'X' });
+    await flush();
+    expect(c.status).toBe('connected');
+    c.close();
+  });
+
   it('says the connection is lost when the referee stays gone', async () => {
     let up = true;
     const referee = new Referee(Room.create('ttt'), 'S');
@@ -237,7 +259,7 @@ describe('room codes', () => {
       expect(readCode(code)).toBe(last);
       expect(hostFromCode(code, '192.168.1.20')).toBe(`192.168.1.${last}`);
     }
-    expect(hostFromCode(makeCode(1), '172.20.10.3')).toBe('172.20.10.1'); // iPhone hotspot
+    expect(hostFromCode(makeCode(1, 0), '172.20.10.3')).toBe('172.20.10.1'); // iPhone hotspot
     expect(readCode('ABC')).toBeNull();
     expect(readCode('AB0D')).toBeNull(); // 0 is never used
     expect(hostFromCode('ABCD', '0.0.0.0')).toBeNull();
@@ -245,8 +267,11 @@ describe('room codes', () => {
   });
 
   it('reads only well formed QR codes', () => {
-    expect(readQr(qrValue('10.0.0.7', 'K7QZ'))).toEqual({ ip: '10.0.0.7', code: 'K7QZ' });
-    expect(readQr('twoplayergames://local/10.0.0.999/K7QZ')).toBeNull();
-    expect(readQr('https://evil.example/K7QZ')).toBeNull();
+    const key = toHex(new Uint8Array(16).fill(171));
+    expect(key).toHaveLength(KEY_LENGTH);
+    expect(readQr(qrValue('10.0.0.7', key))).toEqual({ ip: '10.0.0.7', key });
+    expect(readQr(qrValue('10.0.0.999', key))).toBeNull();
+    expect(readQr(qrValue('10.0.0.7', 'K7QZ'))).toBeNull(); // the short code never goes in the QR
+    expect(readQr(`https://evil.example/${key}`)).toBeNull();
   });
 });

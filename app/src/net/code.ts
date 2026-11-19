@@ -1,12 +1,14 @@
 // Local room codes. Four characters (the moodboard's code tiles) carry the host's last IP number and a 12 bit secret,
 // so a phone on the same network can find the host without any discovery service.
+// 12 bits can be guessed, so the QR code carries a long key instead, and the referee can turn the typed code off.
 
 /** No 0/O or 1/I, so a code read across the table can't be mistyped. 32 symbols = 5 bits each. */
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 4;
 export const SCHEME = 'twoplayergames';
 
-export function makeCode(lastIpNumber: number, secret = Math.floor(Math.random() * 4096)): string {
+/** `secret` is 0 to 4095, from a secure random source. */
+export function makeCode(lastIpNumber: number, secret: number): string {
   let n = ((lastIpNumber & 255) << 12) | (secret & 4095);
   let s = '';
   for (let i = 0; i < CODE_LENGTH; i++, n >>= 5) s = ALPHABET[n & 31] + s;
@@ -30,12 +32,16 @@ export const cleanCode = (typed: string) => typed.toUpperCase().replace(/[^A-Z0-
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 export const isIPv4 = (ip: string) => IPV4.test(ip) && ip.split('.').every((p) => Number(p) <= 255) && ip !== '0.0.0.0';
 
-/** The QR code holds the full address too, so scanning works on any network shape. */
-export const qrValue = (ip: string, code: string) => `${SCHEME}://local/${ip}/${code}`;
+/** The room key in the QR code: 128 random bits as hex, far too many to guess. */
+export const KEY_LENGTH = 32;
+export const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
-export function readQr(text: string): { ip: string; code: string } | null {
-  const m = text.match(new RegExp(`^${SCHEME}://local/([\\d.]+)/([A-Z2-9]{${CODE_LENGTH}})$`));
-  return m && isIPv4(m[1]) ? { ip: m[1], code: m[2] } : null;
+/** The QR code holds the full address and the long key, so scanning works on any network shape and can't be guessed. */
+export const qrValue = (ip: string, key: string) => `${SCHEME}://local/${ip}/${key}`;
+
+export function readQr(text: string): { ip: string; key: string } | null {
+  const m = text.match(new RegExp(`^${SCHEME}://local/([\\d.]+)/([0-9a-f]{${KEY_LENGTH}})$`));
+  return m && isIPv4(m[1]) ? { ip: m[1], key: m[2] } : null;
 }
 
 /**

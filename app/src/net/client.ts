@@ -10,7 +10,7 @@ export type ClientStatus = 'connecting' | 'connected' | 'reconnecting' | 'lost' 
 export class Client {
   snap: Snapshot | null = null;
   status: ClientStatus = 'connecting';
-  /** Why the referee turned us away ('full', 'wrong-room', 'slow-down'), or why the last move was refused. */
+  /** Why the referee turned us away ('full', 'wrong-room', 'slow-down', 'typed-off'), or why the last move was refused. */
   error: string | null = null;
 
   private link: Link | null = null;
@@ -74,7 +74,7 @@ export class Client {
       if (this.giveUp) clearTimeout(this.giveUp);
       this.giveUp = null;
       if (this.pending && m.snap.ack === this.pending.id) this.pending = null;
-    } else if (m.code === 'full' || m.code === 'wrong-room' || m.code === 'slow-down') {
+    } else if (m.code === 'full' || m.code === 'wrong-room' || m.code === 'slow-down' || m.code === 'typed-off') {
       this.status = 'rejected';
       this.error = m.code;
       this.close();

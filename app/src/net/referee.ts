@@ -5,19 +5,28 @@ import { Room } from './room';
 
 /** Wrong codes one address may try before it has to wait. */
 export const FREE_MISSES = 5;
-/** After the free tries, each wrong code doubles the wait, up to this. Guessing all 4096 local codes takes hours. */
+/** After the free tries, each wrong code doubles the wait, up to this. */
 const MAX_WAIT_MS = 60_000;
+/**
+ * Wrong codes from everyone before the short typed code stops working (about a 2% chance to have hit a 12 bit code).
+ * Someone switching addresses can burn it, but the long key in the QR code still works, so the friend can always join.
+ */
+export const TYPED_BUDGET = 100;
 
 export class Referee {
   private links: [Link | null, Link | null] = [null, null];
   /** Wrong codes per remote address. Per address, so someone guessing can't lock the real friend out. */
   private misses = new Map<string, { count: number; until: number }>();
+  private totalMisses = 0;
 
-  /** `secret` must match the room in each hello, so a phone can't wander into the wrong room. */
+  /**
+   * Each hello must carry `key` (long, unguessable) or, until too many wrong guesses, the short `typedCode`.
+   */
   constructor(
     public room: Room,
-    private secret: string,
+    private key: string,
     private onChange?: () => void,
+    private typedCode?: string,
   ) {}
 
   /**
@@ -38,7 +47,10 @@ export class Referee {
         if (msg.t === 'hello') {
           const m = from === undefined ? undefined : this.misses.get(from);
           if (m && now() < m.until) return fail('slow-down');
-          if (msg.room !== this.secret) {
+          const typedOff = this.totalMisses >= TYPED_BUDGET;
+          if (msg.room === this.typedCode && typedOff) return fail('typed-off');
+          if (msg.room !== this.key && msg.room !== this.typedCode) {
+            this.totalMisses++;
             if (from !== undefined) {
               const count = (m?.count ?? 0) + 1;
               const wait = count > FREE_MISSES ? Math.min(MAX_WAIT_MS, 1000 * 2 ** (count - FREE_MISSES - 1)) : 0;

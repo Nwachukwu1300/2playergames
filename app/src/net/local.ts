@@ -1,9 +1,10 @@
 // Setting up a local (no internet) match on this phone: host one, or join one.
 import { AppState } from 'react-native';
+import * as Crypto from 'expo-crypto';
 import * as Network from 'expo-network';
 import { PlayableId } from '../engine/registry';
 import { Client, inProcess } from './client';
-import { cleanCode, hostFromCode, isIPv4, makeCode, qrValue, readQr } from './code';
+import { cleanCode, hostFromCode, isIPv4, makeCode, qrValue, readQr, toHex } from './code';
 import { Referee } from './referee';
 import { Room } from './room';
 import { dialTcp, hostTcp } from './tcp';
@@ -14,7 +15,7 @@ export type Net = { client: Client; mode: 'local' | 'online'; stop: () => void }
 /** Thrown as Error messages so screens can say something useful. */
 export type SetupError = 'no-network' | 'bad-code' | 'port-busy';
 
-const newToken = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+const newToken = () => toHex(Crypto.getRandomBytes(16));
 
 async function myIp(): Promise<string> {
   const ip = await Network.getIpAddressAsync().catch(() => '');
@@ -24,9 +25,11 @@ async function myIp(): Promise<string> {
 
 export async function hostLocal(game: PlayableId, name: string): Promise<Net & { code: string; qr: string }> {
   const ip = await myIp();
-  const code = makeCode(Number(ip.split('.')[3]));
-  const referee = new Referee(Room.create(game), code);
-  const client = new Client(inProcess((l) => referee.connect(l)), { room: code, token: newToken(), name });
+  const [hi, lo] = Crypto.getRandomBytes(2);
+  const code = makeCode(Number(ip.split('.')[3]), ((hi << 8) | lo) & 4095);
+  const key = toHex(Crypto.getRandomBytes(16));
+  const referee = new Referee(Room.create(game), key, undefined, code);
+  const client = new Client(inProcess((l) => referee.connect(l)), { room: key, token: newToken(), name });
   // The host takes seat 1 before the port opens, so nobody else can grab it first.
   await new Promise((r) => setTimeout(r, 0));
 
@@ -59,7 +62,7 @@ export async function hostLocal(game: PlayableId, name: string): Promise<Net & {
     client,
     mode: 'local',
     code,
-    qr: qrValue(ip, code),
+    qr: qrValue(ip, key),
     stop: () => {
       sub.remove();
       client.close();
@@ -72,9 +75,9 @@ export async function hostLocal(game: PlayableId, name: string): Promise<Net & {
 /** `input` is a typed room code or a scanned QR code. */
 export async function joinLocal(input: string, name: string): Promise<Net> {
   const qr = readQr(input.trim());
-  const code = qr?.code ?? cleanCode(input);
-  const host = qr?.ip ?? hostFromCode(code, await myIp());
+  const room = qr?.key ?? cleanCode(input);
+  const host = qr?.ip ?? hostFromCode(room, await myIp());
   if (!host) throw new Error('bad-code' satisfies SetupError);
-  const client = new Client(dialTcp(host), { room: code, token: newToken(), name });
+  const client = new Client(dialTcp(host), { room, token: newToken(), name });
   return { client, mode: 'local', stop: () => client.close() };
 }
