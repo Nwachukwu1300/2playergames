@@ -38,7 +38,7 @@ export function TurnBanner({
           ...(onDark && { textShadowColor: colors.ink, textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 0 }),
         }}
       >
-        {name}'s turn
+        {name}’s turn
       </Text>
     </Chunky>
   );

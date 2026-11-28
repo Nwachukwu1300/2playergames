@@ -46,7 +46,8 @@ export default function App() {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (stack.length === 1) return false; // let Android close the app
       if (route.name === 'match') route.net?.stop();
-      route.name === 'result' ? home() : back();
+      if (route.name === 'result') home();
+      else back();
       return true;
     });
     return () => sub.remove();

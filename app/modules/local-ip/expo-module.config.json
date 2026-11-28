@@ -1,0 +1,9 @@
+{
+  "platforms": ["android", "apple"],
+  "apple": {
+    "modules": ["LocalIpModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.localip.LocalIpModule"]
+  }
+}

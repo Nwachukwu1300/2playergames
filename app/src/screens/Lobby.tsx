@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
 import { ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
@@ -37,15 +37,13 @@ export function Lobby({ id, role, name, onBack, onReady }: { id: PlayableId; rol
   const [attempt, setAttempt] = useState(0);
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const handedOff = useRef(false);
-  const ready = useRef(onReady);
-  ready.current = onReady;
+  const ready = useEffectEvent(onReady);
 
   // Host: open the room as soon as the screen shows.
   useEffect(() => {
     if (role !== 'host') return;
     let live = true;
     let opened: Net | null = null;
-    setError(null);
     local().then((m) => m.hostLocal(id, name)).then(
       (n) => {
         opened = n;
@@ -74,19 +72,22 @@ export function Lobby({ id, role, name, onBack, onReady }: { id: PlayableId; rol
         setNet(null);
       } else if (c.snap && (role === 'join' || !c.snap.away[1])) {
         handedOff.current = true;
-        ready.current(net);
+        ready(net);
       } else bump();
     };
-    c.onUpdate = check;
+    const unlisten = c.listen(check);
     check();
-    if (role !== 'join') return;
+    if (role !== 'join') return unlisten;
     const t = setTimeout(() => {
       if (c.snap) return;
       setError(messages['not-found']);
       net.stop();
       setNet(null);
     }, FIND_MS);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      unlisten();
+    };
   }, [net, role]);
 
   const join = (input: string) => {
@@ -103,7 +104,10 @@ export function Lobby({ id, role, name, onBack, onReady }: { id: PlayableId; rol
           <IconButton icon="back" label={role === 'host' ? 'Cancel room' : 'Back'} onPress={onBack} />
           <ConnectionPill state="local" />
         </View>
-        {role === 'host' ? <HostView net={net} name={name} error={error} onRetry={() => setAttempt((a) => a + 1)} onCancel={onBack} /> : <JoinView busy={net !== null} error={error} onJoin={join} />}
+        {role === 'host' ? <HostView net={net} name={name} error={error} onRetry={() => {
+              setError(null);
+              setAttempt((a) => a + 1);
+            }} onCancel={onBack} /> : <JoinView busy={net !== null} error={error} onJoin={join} />}
       </ScrollView>
     </View>
   );

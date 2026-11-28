@@ -1,10 +1,10 @@
 // Setting up a local (no internet) match on this phone: host one, or join one.
 import { AppState } from 'react-native';
 import * as Crypto from 'expo-crypto';
-import * as Network from 'expo-network';
 import { PlayableId } from '../engine/registry';
 import { Client, inProcess } from './client';
-import { cleanCode, hostFromCode, isIPv4, makeCode, qrValue, readQr, toHex } from './code';
+import LocalIp from '../../modules/local-ip/src/LocalIpModule';
+import { cleanCode, hostFromCode, makeCode, pickLocalIp, qrValue, readQr, toHex } from './code';
 import { Referee } from './referee';
 import { Room } from './room';
 import { dialTcp, hostTcp } from './tcp';
@@ -18,8 +18,8 @@ export type SetupError = 'no-network' | 'bad-code' | 'port-busy';
 const newToken = () => toHex(Crypto.getRandomBytes(16));
 
 async function myIp(): Promise<string> {
-  const ip = await Network.getIpAddressAsync().catch(() => '');
-  if (!isIPv4(ip)) throw new Error('no-network' satisfies SetupError);
+  const ip = pickLocalIp(LocalIp.addresses());
+  if (!ip) throw new Error('no-network' satisfies SetupError);
   return ip;
 }
 
@@ -37,7 +37,7 @@ export async function hostLocal(game: PlayableId, name: string): Promise<Net & {
     for (let tries = 0; ; tries++) {
       try {
         return await hostTcp(referee);
-      } catch (e) {
+      } catch {
         if (tries >= 3) throw new Error('port-busy' satisfies SetupError);
         await new Promise((r) => setTimeout(r, 500)); // the old socket may take a moment to let go of the port
       }

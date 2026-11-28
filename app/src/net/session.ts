@@ -31,11 +31,9 @@ export function useSession(id: PlayableId, names: [string, string], net?: Net): 
 
   useEffect(() => {
     if (!net) return;
-    net.client.onUpdate = bump;
+    const stop = net.client.listen(bump);
     bump(); // catch anything that arrived before we subscribed
-    return () => {
-      net.client.onUpdate = () => {};
-    };
+    return stop;
   }, [net]);
 
   if (room) {

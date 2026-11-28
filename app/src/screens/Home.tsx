@@ -79,7 +79,7 @@ function NamesSheet({ names, onSave, onClose }: { names: [string, string]; onSav
     <Modal transparent animationType="fade" onRequestClose={onClose}>
       <Pressable onPress={onClose} accessibilityLabel="Close" style={{ flex: 1, backgroundColor: 'rgba(31,26,61,0.45)', justifyContent: 'center', padding: 20 }}>
         <Pressable onPress={() => {}} style={{ backgroundColor: colors.white, borderRadius: radii.card, borderWidth: 3, borderBottomWidth: 9, borderColor: colors.ink, padding: 22, gap: 16, maxWidth: 480, width: '100%', alignSelf: 'center' }}>
-          <Text style={{ fontFamily: fonts.display, fontSize: 26, color: colors.ink }}>Who's playing?</Text>
+          <Text style={{ fontFamily: fonts.display, fontSize: 26, color: colors.ink }}>Who’s playing?</Text>
           {field(a, setA, 'Player 1', colors.blueTint)}
           {field(b, setB, 'Player 2', colors.orangeTint)}
           {error && <Text style={{ fontFamily: fonts.bodyBold, fontSize: 14, color: '#C2410C' }}>{error}</Text>}

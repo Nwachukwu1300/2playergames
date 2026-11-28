@@ -25,11 +25,18 @@ export class Client {
   constructor(
     private dial: Dial,
     private hello: Omit<Hello, 't'>,
-    /** The screen showing this match sets this to re-render. */
-    public onUpdate: () => void = () => {},
+    private onUpdate: () => void = () => {},
     private opts = { retryMs: 2000, giveUpMs: 30000 },
   ) {
     this.open();
+  }
+
+  /** The screen showing this match calls this to re-render on every change; returns a function that stops it. */
+  listen(fn: () => void) {
+    this.onUpdate = fn;
+    return () => {
+      if (this.onUpdate === fn) this.onUpdate = () => {};
+    };
   }
 
   move(move: unknown) {

@@ -1,4 +1,4 @@
-import { ComponentType, useEffect, useRef, useState } from 'react';
+import { ComponentType, useEffect, useState } from 'react';
 import { Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DotGround } from '../components/Backdrops';
@@ -53,7 +53,7 @@ export function Match({
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const faceToFace = me === null && seating === 'face';
-  const started = useRef(Date.now());
+  const [started] = useState(Date.now);
 
   const roundOver = outcome.status !== 'playing';
   const after = roundOver ? recordRound(match, outcome) : match;
@@ -66,10 +66,12 @@ export function Match({
   const rivalAway = me !== null && snap.away[top - 1];
   const [rivalGone, setRivalGone] = useState(false);
   useEffect(() => {
-    setRivalGone(false);
     if (!rivalAway) return;
     const t = setTimeout(() => setRivalGone(true), RIVAL_GRACE_MS);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      setRivalGone(false);
+    };
   }, [rivalAway]);
 
   const onMove = (seat: Seat, move: unknown) => {
@@ -79,7 +81,7 @@ export function Match({
 
   const next = () => {
     if (champ) {
-      onFinish({ game: snap.game, p1: names[0], p2: names[1], winner: champ, wins: after.wins, moves: snap.moves, ms: Date.now() - started.current, at: Date.now() });
+      onFinish({ game: snap.game, p1: names[0], p2: names[1], winner: champ, wins: after.wins, moves: snap.moves, ms: Date.now() - started, at: Date.now() });
       return;
     }
     session.next();
