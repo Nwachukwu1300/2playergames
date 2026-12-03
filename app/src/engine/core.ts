@@ -26,6 +26,11 @@ export interface Game<S, M, V = S> {
   view(state: S, seat: Seat): V;
   /** Shape check for state loaded from disk or the network. */
   isState(data: unknown): data is S;
+  /**
+   * For moves too many to list (a Battleship fleet): returns the move if it is legal for this seat now, else null.
+   * When a game has `check`, `moves` may return only a sample of legal moves.
+   */
+  check?(state: S, seat: Seat, move: unknown): M | null;
 }
 
 export type PlayResult<S> = { ok: true; state: S } | { ok: false; error: 'game-over' | 'not-your-turn' | 'illegal-move' };
@@ -34,14 +39,14 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /**
  * The referee. `move` is `unknown` because it may come from another phone.
- * shortcut: legality is checked by matching against `moves()`, fine for board games;
- * real-time games (Stage 7) will need their own input path.
+ * Legality comes from the game's `check`, or else by matching against `moves()`.
+ * shortcut: real-time games (Stage 7) will need their own input path.
  */
 export function play<S, M, V>(game: Game<S, M, V>, state: S, seat: Seat, move: unknown): PlayResult<S> {
   const o = game.outcome(state);
   if (o.status !== 'playing') return { ok: false, error: 'game-over' };
   if (!o.toMove.includes(seat)) return { ok: false, error: 'not-your-turn' };
-  const legal = game.moves(state, seat).find((m) => same(m, move));
+  const legal = game.check ? game.check(state, seat, move) ?? undefined : game.moves(state, seat).find((m) => same(m, move));
   if (legal === undefined) return { ok: false, error: 'illegal-move' };
   return { ok: true, state: game.apply(state, seat, legal) };
 }

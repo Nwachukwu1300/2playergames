@@ -8,11 +8,12 @@ import { ConnectionPill } from '../components/ConnectionPill';
 import { BoardProps } from '../boards/shared';
 import { C4Board } from '../boards/C4Board';
 import { DotsBoard } from '../boards/DotsBoard';
+import { TerritoryBoard } from '../boards/TerritoryBoard';
 import { RpsPad } from '../boards/RpsPad';
 import { TttBoard } from '../boards/TttBoard';
 import { Seat } from '../engine/core';
-import { FIRST_TO, matchWinner, playerInSeat, recordRound, seatOfPlayer } from '../engine/match';
-import { PlayableId } from '../engine/registry';
+import { matchWinner, playerInSeat, recordRound, seatOfPlayer } from '../engine/match';
+import { firstToOf, PlayableId } from '../engine/registry';
 import { MatchRecord } from '../store/history';
 import type { Net } from '../net/local';
 import { useSession } from '../net/session';
@@ -23,6 +24,7 @@ const boards: Record<PlayableId, ComponentType<BoardProps<any>>> = {
   ttt: TttBoard,
   c4: C4Board,
   dots: DotsBoard,
+  territory: TerritoryBoard,
   rps: RpsPad,
 };
 
@@ -57,7 +59,8 @@ export function Match({
 
   const roundOver = outcome.status !== 'playing';
   const after = roundOver ? recordRound(match, outcome) : match;
-  const champ = matchWinner(after);
+  const firstTo = firstToOf(snap.game);
+  const champ = matchWinner(after, firstTo);
   const playerOf = (seat: Seat): Player => playerInSeat(match, seat);
   // On two phones you are always at the bottom.
   const bottom: Player = me ?? 1;
@@ -113,7 +116,9 @@ export function Match({
       ? `${names[playerInSeat(match, outcome.winner) - 1]} takes round ${match.round}!`
       : outcome.status === 'draw'
         ? 'Draw. Replay the round!'
-        : `Round ${match.round} · first to ${FIRST_TO}`;
+        : firstTo === 1
+          ? 'One game decides it'
+          : `Round ${match.round} · first to ${firstTo}`;
 
   const boardSize = Math.min(width - 40, 360);
 
@@ -127,7 +132,7 @@ export function Match({
       </View>
 
       <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, paddingTop: insets.top + 10, paddingBottom: insets.bottom + 10, paddingHorizontal: 16, justifyContent: 'space-between' }}>
-        <Strip player={top} name={names[top - 1]} wins={after.wins[top - 1]} status={status(top)} flipped={faceToFace} />
+        <Strip player={top} name={names[top - 1]} wins={after.wins[top - 1]} firstTo={firstTo} status={status(top)} flipped={faceToFace} />
 
         <View style={{ alignItems: 'center', gap: 14 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch', justifyContent: 'center' }}>
@@ -159,19 +164,19 @@ export function Match({
           </View>
         </View>
 
-        <Strip player={bottom} name={names[bottom - 1]} wins={after.wins[bottom - 1]} status={status(bottom)} flipped={false} />
+        <Strip player={bottom} name={names[bottom - 1]} wins={after.wins[bottom - 1]} firstTo={firstTo} status={status(bottom)} flipped={false} />
       </View>
     </View>
   );
 }
 
 /** A player's name, round-win pips and turn status. Face to face, Player 2's strip is upside down. */
-function Strip({ player, name, wins, status, flipped }: { player: Player; name: string; wins: number; status: string; flipped: boolean }) {
+function Strip({ player, name, wins, firstTo, status, flipped }: { player: Player; name: string; wins: number; firstTo: number; status: string; flipped: boolean }) {
   const active = status === 'Your turn!';
   return (
     <View
       accessible
-      accessibilityLabel={`${name}, ${wins} of ${FIRST_TO} rounds. ${status}`}
+      accessibilityLabel={`${name}, ${wins} of ${firstTo} rounds. ${status}`}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 12, transform: flipped ? [{ rotate: '180deg' }] : [] }}
     >
       <Avatar player={player} name={name} size={46} />
@@ -180,7 +185,7 @@ function Strip({ player, name, wins, status, flipped }: { player: Player; name: 
           {name}
         </Text>
         <View style={{ flexDirection: 'row', gap: 6 }}>
-          {Array.from({ length: FIRST_TO }, (_, i) => (
+          {Array.from({ length: firstTo }, (_, i) => (
             <View key={i} style={{ width: 14, height: 14, borderRadius: player === 1 ? 7 : 4, borderWidth: 2.5, borderColor: colors.ink, backgroundColor: i < wins ? playerSwatch(player).fill : colors.white }} />
           ))}
         </View>

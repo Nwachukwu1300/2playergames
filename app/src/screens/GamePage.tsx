@@ -6,7 +6,7 @@ import { Button, IconButton } from '../components/Button';
 import { GameLogo, games } from '../components/GameLogo';
 import { ModePicker, PlayMode } from '../components/ModePicker';
 import { tick } from '../boards/shared';
-import { playable, PlayableId } from '../engine/registry';
+import { faceToFaceOk, playable, PlayableId } from '../engine/registry';
 import { History, rivalry } from '../store/history';
 import { colors, fonts } from '../theme/tokens';
 
@@ -32,7 +32,7 @@ export function GamePage({
 }) {
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<PlayMode>('same');
-  const [seating, setSeating] = useState<Seating>('face');
+  const [seating, setSeating] = useState<Seating>(faceToFaceOk(id) ? 'face' : 'pass');
   const [p1, p2] = history.names;
   const h2h = rivalry(history, p1, p2, id).score;
   const logo = games[id];
@@ -75,7 +75,7 @@ export function GamePage({
 
           {mode === 'same' && (
           <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: 10 }}>
-            {seatings.map((s) => {
+            {seatings.filter((s) => s.id === 'pass' || faceToFaceOk(id)).map((s) => {
               const on = s.id === seating;
               return (
                 <Pressable

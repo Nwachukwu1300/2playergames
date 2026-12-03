@@ -1,7 +1,9 @@
 import { Game } from './core';
+import { FIRST_TO } from './match';
 import { connect4 } from './games/connect4';
 import { dotsAndBoxes } from './games/dotsAndBoxes';
 import { rockPaperScissors } from './games/rockPaperScissors';
+import { territory } from './games/territory';
 import { ticTacToe } from './games/ticTacToe';
 
 /** The games you can play today, in Home grid order. */
@@ -10,7 +12,20 @@ export const playable = {
   ttt: { game: ticTacToe, rules: 'Three in a row, across, down or diagonal.' },
   dots: { game: dotsAndBoxes, rules: 'Draw lines. Close a box to score and go again.' },
   rps: { game: rockPaperScissors, rules: 'Pick in secret. Rock, paper or scissors.' },
-} satisfies Record<string, { game: Game<any, any, any>; rules: string }>;
+  territory: { game: territory, rules: 'Place tiles. Surround a rival group to flip it. Most tiles after 20 each wins.' },
+} satisfies Record<string, Entry>;
+
+type Entry = {
+  game: Game<any, any, any>;
+  rules: string;
+  /** Round wins that take the match; long games are one game a match. Default FIRST_TO. */
+  firstTo?: number;
+  /** false when both players can't share a view of the board (hidden boards), so a shared phone uses pass and play only. */
+  faceToFace?: false;
+};
 
 export type PlayableId = keyof typeof playable;
 export const playableIds = Object.keys(playable) as PlayableId[];
+const entry = (id: PlayableId): Entry => playable[id];
+export const firstToOf = (id: PlayableId) => entry(id).firstTo ?? FIRST_TO;
+export const faceToFaceOk = (id: PlayableId) => entry(id).faceToFace !== false;

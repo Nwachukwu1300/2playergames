@@ -2,7 +2,7 @@
 // Pure code (no React Native), so the server can import it.
 import { Game, Outcome, play, Seat } from '../engine/core';
 import { matchWinner, MatchScore, newMatch, recordRound, seatOfPlayer } from '../engine/match';
-import { playable, PlayableId } from '../engine/registry';
+import { firstToOf, playable, PlayableId } from '../engine/registry';
 
 /** Plain JSON, so the online server can save and restore a room. Players are indexed by player (1 = host), not engine seat. */
 export type RoomData = {
@@ -83,7 +83,7 @@ export class Room {
     const o = this.game.outcome(d.state);
     if (o.status === 'playing' || round !== d.match.round) return false;
     const after = recordRound(d.match, o);
-    d.match = matchWinner(after) ? newMatch() : after;
+    d.match = matchWinner(after, firstToOf(d.game)) ? newMatch() : after;
     d.state = this.game.setup();
     return true;
   }

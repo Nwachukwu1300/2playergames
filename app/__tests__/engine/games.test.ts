@@ -3,6 +3,7 @@ import { Game, load, Outcome, play, save, Seat } from '../../src/engine/core';
 import { COLS, connect4 as c4, ROWS, winningLine } from '../../src/engine/games/connect4';
 import { boxEdges, dotsAndBoxes as dots, EDGES, scores } from '../../src/engine/games/dotsAndBoxes';
 import { PICKS, rockPaperScissors as rps } from '../../src/engine/games/rockPaperScissors';
+import { count, TerritoryState, territory as tw, TILES } from '../../src/engine/games/territory';
 import { FIRST_TO, matchWinner, newMatch, playerInSeat, recordRound } from '../../src/engine/match';
 import { playable, playableIds } from '../../src/engine/registry';
 
@@ -192,6 +193,46 @@ describe('Rock Paper Scissors', () => {
   test('rejects garbage picks and saves', () => {
     expect(play(rps, rps.setup(), 1, 'lizard')).toEqual({ ok: false, error: 'illegal-move' });
     expect(load(rps, JSON.stringify({ game: 'rps', v: 1, state: { picks: { 1: 'spock', 2: null } } }))).toBeNull();
+  });
+});
+
+describe('Territory Wars', () => {
+  /** A board from { cell: seat }, with `turn` to move. */
+  const board = (cells: Record<number, Seat>, turn: Seat = 1): TerritoryState => ({
+    board: Array.from({ length: 49 }, (_, i) => cells[i] ?? 0),
+    placed: Object.keys(cells).length,
+    turn,
+  });
+
+  test('a group with no empty square touching it flips to whoever closed it', () => {
+    // Player 1 at row 1 col 1 (cell 8), boxed in by Player 2 on three sides; Player 2 closes the fourth (cell 9).
+    const r = play(tw, board({ 8: 1, 1: 2, 7: 2, 15: 2, 30: 1 }, 2), 2, 9);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.board[8]).toBe(2);
+    expect(count(r.state.board, 2)).toBe(5);
+    expect(count(r.state.board, 1)).toBe(1);
+  });
+
+  test('you cannot trap your own tile unless it captures', () => {
+    // Corner cell 0 touches only cells 1 and 7, both Player 2, and those still have room: no capture, so illegal.
+    expect(play(tw, board({ 1: 2, 7: 2, 40: 1 }), 1, 0)).toEqual({ ok: false, error: 'illegal-move' });
+    // Same corner, but Player 2's tile on cell 1 is boxed in by cells 2 and 8: placing at 0 captures it, so it's fine.
+    const r = play(tw, board({ 1: 2, 7: 2, 2: 1, 8: 1, 40: 2, 41: 2 }), 1, 0);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.board[1]).toBe(1);
+  });
+
+  test(`ends after ${TILES} tiles each and the most tiles wins`, () => {
+    const ends = randomGames(tw, 40, (s) => expect(s.placed).toBeLessThanOrEqual(TILES * 2));
+    expect(ends.every((o) => o.status !== 'playing')).toBe(true);
+    expect(new Set(ends.map((o) => (o.status === 'win' ? o.winner : 0))).size).toBeGreaterThan(1);
+  });
+
+  test('rejects taken squares and bad saves', () => {
+    const r = play(tw, tw.setup(), 1, 24);
+    if (!r.ok) throw new Error(r.error);
+    expect(play(tw, r.state, 2, 24)).toEqual({ ok: false, error: 'illegal-move' });
+    expect(tw.isState({ board: Array(49).fill(3), placed: 0, turn: 1 })).toBe(false);
   });
 });
 
