@@ -42,11 +42,12 @@ export function GamePage({
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}>
         <View style={{ height: 300 + insets.top, borderBottomLeftRadius: 36, borderBottomRightRadius: 36, overflow: 'hidden', borderBottomWidth: 3, borderColor: colors.ink }}>
           <Sunburst color={logo.base} cy={60} />
-          <View style={{ position: 'absolute', top: insets.top + 12, left: 16 }}>
-            <IconButton icon="back" label="Back to games" onPress={onBack} />
-          </View>
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 18 }}>
             <GameLogo game={id} size={190} />
+          </View>
+          {/* After the logo, so it sits on top: the logo's full-width box would otherwise swallow the tap. */}
+          <View style={{ position: 'absolute', top: insets.top + 12, left: 16 }}>
+            <IconButton icon="back" label="Back to games" onPress={onBack} />
           </View>
         </View>
 

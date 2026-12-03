@@ -73,7 +73,7 @@ export function ChessBoard({ state, outcome, me, playerOf, onMove, size, names: 
           accessibilityLabel={`${sq}: ${piece && who ? `${players[who - 1]} ${names[piece.type]}` : target ? 'move here' : 'empty'}`}
           style={{ width: cell, height: cell, alignItems: 'center', justifyContent: 'center', backgroundColor: bg }}
         >
-          {piece && who && <Piece type={piece.type} player={who} size={cell * 0.78} upsideDown={faceToFace && who !== bottom} />}
+          {piece && who && <Piece type={piece.type} player={who} size={cell * 0.95} upsideDown={faceToFace && who !== bottom} />}
           {target && <View style={{ position: 'absolute', width: cell * 0.28, height: cell * 0.28, borderRadius: cell, backgroundColor: colors.ink, opacity: 0.35 }} />}
         </Pressable>,
       );
