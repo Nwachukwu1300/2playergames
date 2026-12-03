@@ -92,7 +92,8 @@ export class Referee {
           return this.broadcast();
         }
         if (me === null) return;
-        if (msg.t === 'in') return this.room.input(me, msg.round, msg.tick, msg.i);
+        // While the clock is held, inputs are for ticks the phone will choose again once it sees play start.
+        if (msg.t === 'in') return this.waiting ? undefined : this.room.input(me, msg.round, msg.tick, msg.i);
         if (msg.t === 'move') {
           const err = this.room.move(me, msg.id, msg.move);
           if (err === null) return this.broadcast();
@@ -109,6 +110,11 @@ export class Referee {
         this.broadcast();
       },
     };
+  }
+
+  /** True while a real-time round is about to start or resume and the clock is held. */
+  get waiting() {
+    return this.loop !== null && Date.now() < this.ran;
   }
 
   /** True while the real-time loop runs. */
@@ -155,7 +161,7 @@ export class Referee {
       this.room.step();
       this.ran += dt;
     }
-    for (const p of [1, 2] as const) this.links[p - 1]?.send(encode({ t: 'rt', ...this.room.frame(p) }));
+    for (const p of [1, 2] as const) this.links[p - 1]?.send(encode({ t: 'rt', ...this.room.frame(p, this.waiting) }));
     if (!this.room.running()) this.broadcast(); // round over: the full snapshot shows it, and sync stops the loop
   }
 

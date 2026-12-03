@@ -12,6 +12,7 @@ import { CheckersBoard } from '../boards/CheckersBoard';
 import { ChessBoard } from '../boards/ChessBoard';
 import { DotsBoard } from '../boards/DotsBoard';
 import { PongBoard } from '../boards/PongBoard';
+import { HockeyBoard } from '../boards/HockeyBoard';
 import { TerritoryBoard } from '../boards/TerritoryBoard';
 import { RpsPad } from '../boards/RpsPad';
 import { TttBoard } from '../boards/TttBoard';
@@ -34,6 +35,7 @@ const boards: Record<PlayableId, ComponentType<BoardProps<any>>> = {
   ship: BattleshipBoard,
   rps: RpsPad,
   pong: PongBoard,
+  hockey: HockeyBoard,
 };
 
 /** How long a dropped rival gets before we call the connection lost (matches the joiner's own give-up time). */

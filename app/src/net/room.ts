@@ -31,13 +31,15 @@ type RtData = {
   queue: [Record<number, unknown>, Record<number, unknown>];
   /** How many ticks early each player's latest message arrived (null before any). */
   slack: [number | null, number | null];
+  /** The tick stamp of each player's newest message, the one `slack` is about (-1 before any). */
+  stamp: [number, number];
 };
 
 /** Inputs more than this many ticks ahead of the referee are dropped, so nobody can fill its memory. */
 export const MAX_AHEAD = 120;
 
 /** What a real-time phone gets 20 times a second. `held` is each seat's input now (null for games that don't predict). */
-export type RtFrame = { round: number; tick: number; seat: Seat; state: unknown; held: Record<Seat, unknown> | null; slack: number | null };
+export type RtFrame = { round: number; tick: number; seat: Seat; state: unknown; held: Record<Seat, unknown> | null; slack: number | null; stamp: number; wait: boolean };
 
 /** Everything one phone needs to draw the match. `state` is only what that player may see. */
 export type Snapshot = {
@@ -87,7 +89,7 @@ export class Room {
       return;
     }
     d.state = g.setup(Math.floor(this.random() * 2 ** 31));
-    d.rt = { tick: 0, held: [null, null], heldAt: [-1, -1], queue: [{}, {}], slack: [null, null] };
+    d.rt = { tick: 0, held: [null, null], heldAt: [-1, -1], queue: [{}, {}], slack: [null, null], stamp: [-1, -1] };
   }
 
   /** First token in is Player 1 (the host). The same token always gets its seat back. null when the room is full. */
@@ -156,7 +158,11 @@ export class Room {
         rt.heldAt[p] = t;
       }
     });
-    rt.slack[p] = tick - rt.tick;
+    // Only the newest message counts: an older one arriving after it was reordered, and the newer one already carried its inputs.
+    if (tick > rt.stamp[p]) {
+      rt.stamp[p] = tick;
+      rt.slack[p] = tick - rt.tick;
+    }
   }
 
   /** Runs one tick of a real-time game. */
@@ -179,6 +185,7 @@ export class Room {
     const rt = this.data.rt!;
     rt.queue = [{}, {}];
     rt.slack = [null, null];
+    rt.stamp = [-1, -1];
   }
 
   /** True while a real-time round should tick: both players here and nobody has won it yet. */
@@ -187,12 +194,13 @@ export class Room {
     return !!d.rt && d.players.every(Boolean) && !d.away[0] && !d.away[1] && this.game.outcome(d.state).status === 'playing';
   }
 
-  frame(you: Seat): RtFrame {
+  /** `wait`: the referee is holding the clock (a round starting or resuming) and ignores inputs meanwhile. */
+  frame(you: Seat, wait = false): RtFrame {
     const d = this.data;
     const rt = d.rt!;
     const seat = seatOfPlayer(d.match, you);
     const g = this.realtime!;
-    return { round: d.match.round, tick: rt.tick, seat, state: g.view(d.state, seat), held: g.pos ? this.bySeat(rt.held) : null, slack: rt.slack[you - 1] };
+    return { round: d.match.round, tick: rt.tick, seat, state: g.view(d.state, seat), held: g.pos ? this.bySeat(rt.held) : null, slack: rt.slack[you - 1], stamp: rt.stamp[you - 1], wait };
   }
 
   /** A pair indexed by player, keyed by seat instead. */

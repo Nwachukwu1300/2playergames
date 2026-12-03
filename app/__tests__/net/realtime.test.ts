@@ -1,8 +1,10 @@
 /** @jest-environment node */
 // Real-time play over poor networks: a fake link delays, reorders and drops messages, and the game must stay fair and in sync.
 import { Seat } from '../../src/engine/core';
+import { airHockey, HockeyState, MALLET_R, PUCK_R } from '../../src/engine/games/airHockey';
 import { face, H, pong, PongState, POINTS, W } from '../../src/engine/games/pong';
-import { rand } from '../../src/engine/realtime';
+import { rand, RealtimeGame } from '../../src/engine/realtime';
+import { PlayableId } from '../../src/engine/registry';
 import { Client, Dial, inProcess } from '../../src/net/client';
 import { Predictor } from '../../src/net/predict';
 import { Link } from '../../src/net/protocol';
@@ -48,24 +50,24 @@ function badLink(referee: Referee, p: Profile, seed: number) {
   return { dial, cut: () => live.splice(0).forEach((l) => l.close()) };
 }
 
-/** A Pong referee that logs the real state at every tick. */
-function pongReferee() {
-  const referee = new Referee(Room.create('pong', () => 0.25), 'K');
+/** A referee that logs the real state at every tick. */
+function loggedReferee<S>(id: PlayableId) {
+  const referee = new Referee(Room.create(id, () => 0.25), 'K');
   const room = referee.room;
-  const log: PongState[] = [room.data.state as PongState];
+  const log: S[] = [room.data.state as S];
   const step = room.step.bind(room);
   room.step = () => {
     step();
-    log[room.data.rt!.tick] = room.data.state as PongState;
+    log[room.data.rt!.tick] = room.data.state as S;
   };
   return { referee, log };
 }
 
-type Aim = (s: PongState, seat: Seat) => number;
+type Aim<S> = (s: S, seat: Seat) => unknown;
 
 /** Chases the ball when it comes its way, off by a set amount each approach, so some points are lost. */
 const bot =
-  (salt: number): Aim =>
+  (salt: number): Aim<PongState> =>
   (s, seat) => {
     if (s.serve > 0 || s.ball.vy * face(seat).dir <= 0) return W / 2;
     const [e] = rand(s.seed ^ salt ^ Math.round(Math.abs(s.ball.vx) * 1000));
@@ -76,13 +78,13 @@ const bot =
  * A phone: a Client over `dial`, and a Predictor its "board" reads every animation frame, logging what it showed.
  * `live` says whether the game was running then (frames drawn while it was paused or cut off are frozen, not played).
  */
-function phone(dial: Dial, token: string, aim: Aim, live: () => boolean) {
+function phone<S>(game: RealtimeGame<S, any>, dial: Dial, token: string, aim: Aim<S>, live: () => boolean) {
   const client = new Client(dial, { room: 'K', token, name: token });
-  const pred = new Predictor(pong, client);
-  const log: { tick: number; state: PongState; live: boolean }[] = [];
+  const pred = new Predictor(game, client);
+  const log: { tick: number; state: S; live: boolean }[] = [];
   const timer = setInterval(() => {
     if (pred.frame(Date.now()) === null) return;
-    const s = pred.state as PongState;
+    const s = pred.state as S;
     log.push({ tick: pred.tick, state: s, live: live() && client.status === 'connected' });
     pred.input(client.rt!.seat, aim(s, client.rt!.seat));
   }, 16);
@@ -117,11 +119,11 @@ const calls = (run: { tick: number; state: PongState }[], seat: Seat) =>
 
 describe('Pong over poor networks', () => {
   it('stays fair and in sync on WiFi and mobile, through a dropped connection', async () => {
-    const { referee, log: truth } = pongReferee();
-    const live = () => referee.ticking;
-    const host = phone(badLink(referee, WIFI, 1).dial, 'host', bot(0x1234), live);
+    const { referee, log: truth } = loggedReferee<PongState>('pong');
+    const live = () => referee.ticking && !referee.waiting;
+    const host = phone(pong, badLink(referee, WIFI, 1).dial, 'host', bot(0x1234), live);
     const guestLink = badLink(referee, MOBILE, 2);
-    const guest = phone(guestLink.dial, 'guest', bot(0x9876), live);
+    const guest = phone(pong, guestLink.dial, 'guest', bot(0x9876), live);
 
     await jest.advanceTimersByTimeAsync(20_000);
     expect(referee.ticking).toBe(true);
@@ -153,7 +155,7 @@ describe('Pong over poor networks', () => {
       seen.forEach((c, i) => expect(Math.abs(c.tick - real[i].tick)).toBeLessThanOrEqual(2));
       expect(real.filter((c) => c.kind === 'save').length).toBeGreaterThan(10);
       // In sync: your paddle, and the ball coming at you in your half, are where the referee had them at that tick.
-      // (A few frames miss by a little: the first second, before the clock has measured the lag, and inputs that beat jitter by less than a tick.)
+      // (The few misses are mostly the inputs still on the wire when the mobile connection was cut.)
       const paddle = played.filter((e) => truth[e.tick].paddles[seat] === e.state.paddles[seat]).length / played.length;
       const incoming = played.filter((e) => {
         const t = truth[e.tick];
@@ -168,6 +170,54 @@ describe('Pong over poor networks', () => {
     guest.stop();
     referee.close();
   }, 120_000);
+});
+
+/** Plays until the referee's round is over, then lets the last messages land. */
+async function untilOver(referee: Referee) {
+  for (let s = 0; referee.room.realtime!.outcome(referee.room.data.state).status === 'playing'; s++) {
+    if (s > 900) throw new Error('round never ended');
+    await jest.advanceTimersByTimeAsync(1000);
+  }
+  await jest.advanceTimersByTimeAsync(2000);
+}
+
+/** Hockey bot: strikes the puck from behind when it is in its half, else guards its goal. Misjudges by a set amount. */
+const striker =
+  (salt: number): Aim<HockeyState> =>
+  (s, seat) => {
+    const dir = seat === 1 ? 1 : -1; // towards this seat's own goal
+    const mine = (s.puck.y - H / 2) * dir > 0;
+    if (!mine || s.serve > 0) return { x: W / 2, y: seat === 1 ? H - 140 : 140 };
+    const [e] = rand(s.seed ^ salt ^ Math.round(s.puck.y));
+    return { x: s.puck.x + (e * 2 - 1) * 60, y: s.puck.y + dir * (PUCK_R + MALLET_R - 20) };
+  };
+
+describe('Air Hockey over poor networks', () => {
+  it('stays in sync on WiFi and mobile, with your own mallet exactly where you put it', async () => {
+    const { referee, log: truth } = loggedReferee<HockeyState>('hockey');
+    const live = () => referee.ticking && !referee.waiting;
+    const host = phone(airHockey, badLink(referee, WIFI, 3).dial, 'host', striker(0x55), live);
+    const guest = phone(airHockey, badLink(referee, MOBILE, 4).dial, 'guest', striker(0x77), live);
+    await untilOver(referee);
+    expect(referee.ticking).toBe(false);
+
+    const end = referee.room.data.state as HockeyState;
+    expect(airHockey.outcome(end).status).toBe('win');
+    for (const p of [host, guest]) expect(p.client.snap!.state).toEqual(end);
+    for (const p of [host, guest]) {
+      const seat = p.seat();
+      const played = p.log.filter((e) => e.live && truth[e.tick]);
+      const same = (a: { x: number; y: number }, b: { x: number; y: number }) => a.x === b.x && a.y === b.y;
+      // Your mallet is where the referee had it at that tick. (The puck after a hard rival shot can't be: on a laggy
+      // link the shot is only heard about one round trip later, and is shown from then on.)
+      const mallet = played.filter((e) => same(truth[e.tick].mallets[seat], e.state.mallets[seat])).length / played.length;
+      expect(played.length).toBeGreaterThan(3000);
+      expect(mallet).toBeGreaterThan(0.99);
+    }
+    host.stop();
+    guest.stop();
+    referee.close();
+  }, 300_000);
 });
 
 describe('the real-time loop', () => {
@@ -238,7 +288,9 @@ describe('Room real-time inputs', () => {
     expect(rt.held[0]).toBe(300);
     r.input(1, 1, 5, [600]);
     expect(rt.held[0]).toBe(600);
-    expect(rt.slack[0]).toBe(-1);
+    expect(rt.slack[0]).toBe(5); // a resent message doesn't change how early the first copy was
+    r.input(1, 1, 8, [610]);
+    expect([rt.slack[0], rt.stamp[0]]).toEqual([2, 8]);
     expect(r.move(1, 'x', 3)).toBe('illegal-move');
   });
 

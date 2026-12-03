@@ -17,12 +17,12 @@ const RESEND = 8;
 /** Send inputs every this many ticks (30 a second at 60 ticks). */
 const SEND_EVERY = 2;
 /** Keep the smallest recent slack (ticks early at the referee) in this range, so inputs beat their tick even with jitter. */
-const SLACK_LOW = 2;
-const SLACK_HIGH = 6;
-/** Frames the smallest slack is taken over: about a second. */
-const SLACK_WINDOW = 20;
-/** Further out than this, the clock jumps instead of easing. */
-const SLACK_JUMP = 10;
+const SLACK_LOW = 3;
+const SLACK_HIGH = 9;
+/** Frames the smallest slack is taken over: about 3 seconds, long enough to see a mobile network's worst jitter. */
+const SLACK_WINDOW = 60;
+/** This far too early, the clock eases back faster. */
+const SLACK_FAR = 10;
 /** Start this many ticks ahead of the first frame, before any slack is known. */
 const LEAD = 6;
 /** Stop predicting this far past the newest frame, so a dropped link freezes the screen instead of flying off. */
@@ -56,12 +56,11 @@ export class Predictor implements RtPlay {
   private last: number | null = null;
   private rate = 1;
   private slacks: number[] = [];
-  private quietUntil = 0;
+  /** Slack about messages stamped before this tick describes the clock before our last jump, so it is ignored. */
+  private validFrom = -Infinity;
   private offset: number[] = [];
   /** How far ahead of the newest frame this phone runs, measured while play flows. */
   private lead = LEAD;
-  /** Frames in a row whose tick didn't move: the referee is waiting (start of a round, or a resume). */
-  private still = 0;
 
   constructor(
     private game: RealtimeGame<any, any, any>,
@@ -79,13 +78,13 @@ export class Predictor implements RtPlay {
     if (!f) return null;
     const g = this.game;
     if (f.round !== this.round) this.reset(f);
-    if (f !== this.seen) this.reconcile(f, now);
+    if (f !== this.seen) this.reconcile(f);
 
     const elapsed = since(this.last, now);
     this.last = now;
     const dt = 1000 / g.hz;
     this.acc += elapsed * this.rate;
-    if (this.still >= 2) this.acc = 0;
+    if (f.wait) this.acc = 0;
     while (this.acc >= dt) {
       if (this.tick >= this.baseTick + MAX_AHEAD) {
         this.acc = 0;
@@ -113,41 +112,47 @@ export class Predictor implements RtPlay {
     this.tick = f.tick + LEAD;
     this.rate = 1;
     this.slacks = [];
+    this.validFrom = -Infinity;
     this.offset = [];
     this.state = null;
     this.seen = null;
-    this.still = 0;
   }
 
-  private reconcile(f: RtFrame, now: number) {
+  private reconcile(f: RtFrame) {
     const g = this.game;
-    const wasStill = this.still >= 2;
-    this.still = this.seen && f.tick === this.seen.tick ? this.still + 1 : 0;
-    // Play just started or resumed: slack already on its way was measured while the referee waited.
-    if (wasStill && this.still === 0) this.quietUntil = now + 1000;
+    const started = !!this.seen?.wait && !f.wait;
     this.seen = f;
     this.baseTick = f.tick;
     this.rival = f.held?.[this.seat === 1 ? 2 : 1] ?? null;
 
-    if (this.still >= 2) {
-      // The referee is waiting to start or resume. Sit as far ahead of it as play needs, and tell it where the finger
-      // is now, so both sides start from the same input instead of ones queued before a drop.
+    if (f.wait) {
+      // The referee is waiting to start or resume, with its queues emptied. Sit as far ahead of it as play needs. Until
+      // our first real tick the referee keeps the input it holds, so predict with that too; the finger counts from then.
+      // (Rewriting and resending these ticks instead would let a late, older copy overwrite a newer one.)
       this.tick = f.tick + this.lead;
       this.mine.clear();
-      for (let t = f.tick; t < this.tick; t++) this.mine.set(t, this.cur);
-      if (this.cur !== null) this.client.input(this.round, f.tick, [this.cur]);
+      const held = f.held?.[this.seat] ?? null;
+      for (let t = f.tick; t < this.tick; t++) this.mine.set(t, held);
       this.slacks = [];
+      this.validFrom = this.tick;
       this.rate = 1;
-    } else if (f.slack !== null && now >= this.quietUntil) {
-      // The referee says how early our latest input arrived. Ease the clock so the worst recent one is just in time.
+    } else if (started) {
+      // Play started while that news travelled here: the referee is already past the tick it held, so catch up to it.
+      for (const end = f.tick + this.lead; this.tick < end; this.tick++) this.mine.set(this.tick, this.cur);
+    } else if (f.slack !== null && f.stamp >= this.validFrom) {
+      // The referee says how early our newest input arrived. Late inputs are unfair to this player, so jump ahead at
+      // once; too early only makes the rival's paddle a little harder to guess, so ease back slowly.
       this.slacks.push(f.slack);
       if (this.slacks.length > SLACK_WINDOW) this.slacks.shift();
       const low = Math.min(...this.slacks);
-      if (low < SLACK_LOW - SLACK_JUMP || low > SLACK_HIGH + SLACK_JUMP) {
-        this.tick += SLACK_LOW + 1 - low;
+      if (low < SLACK_LOW) {
+        // The skipped ticks follow the finger, and go out in the next message.
+        for (const end = this.tick + SLACK_LOW + 1 - low; this.tick < end; this.tick++) this.mine.set(this.tick, this.cur);
+        this.validFrom = this.tick;
         this.slacks = [];
-        this.quietUntil = now + 1000; // slack already on its way still describes the old clock
-      } else this.rate = low < SLACK_LOW ? 1.06 : low > SLACK_HIGH ? 0.94 : 1;
+        this.rate = 1;
+      } else if (this.slacks.length < SLACK_WINDOW) this.rate = 1; // ease back only on a full window, or the clock flaps
+      else this.rate = low > SLACK_HIGH + SLACK_FAR ? 0.8 : low > SLACK_HIGH ? 0.94 : 1;
       this.lead = this.tick - f.tick;
     }
     if (this.tick < f.tick) this.tick = f.tick + this.lead; // this phone fell behind the referee

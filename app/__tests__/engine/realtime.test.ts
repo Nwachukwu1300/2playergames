@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import { Seat } from '../../src/engine/core';
+import { airHockey, GOAL_W, GOALS, half, HockeyState, MALLET_R, PUCK_R } from '../../src/engine/games/airHockey';
 import { BALL_R, face, H, PADDLE_W, pong, PongState, POINTS, W } from '../../src/engine/games/pong';
 import { rand, RealtimeGame } from '../../src/engine/realtime';
 
@@ -98,5 +99,73 @@ describe('Pong', () => {
     expect(pong.input(123.6)).toBe(124);
     expect(pong.isState({ ball: { x: 1 } })).toBe(false);
     expect(pong.isState(null)).toBe(false);
+  });
+});
+
+describe('Air Hockey', () => {
+  /** Random targets, but half the time the mallet goes for the puck, so goals actually happen. */
+  const chase = (s: HockeyState, seat: Seat, r: number) => (r < 0.5 ? { x: s.puck.x, y: s.puck.y + (seat === 1 ? 40 : -40) } : { x: r * W, y: ((r * 7) % 1) * H });
+
+  test.each([1, 2, 3, 4, 5, 6])('random game %i ends 7 to something, puck in the rink, mallets in their half', (seed) => {
+    let s = airHockey.setup(seed);
+    let r = seed;
+    let ticks = 0;
+    const inputs: Record<Seat, { x: number; y: number } | null> = { 1: null, 2: null };
+    for (let t = 0; airHockey.outcome(s).status === 'playing'; t++) {
+      if (t > 60 * 60 * 30) throw new Error('game never ended');
+      for (const seat of [1, 2] as const) {
+        let x: number;
+        [x, r] = rand(r);
+        if (x < 0.1) inputs[seat] = airHockey.input(chase(s, seat, x * 10));
+      }
+      const next = airHockey.step(s, inputs);
+      // Plain checks, not expect(), so tens of thousands of ticks stay quick.
+      const bad =
+        next.puck.x < PUCK_R - 1e-9 ||
+        next.puck.x > W - PUCK_R + 1e-9 ||
+        ([1, 2] as const).some((seat) => {
+          const [lo, hi] = half(seat);
+          const gain = next.score[seat] - s.score[seat];
+          return next.mallets[seat].y < lo || next.mallets[seat].y > hi || gain < 0 || gain > 1;
+        });
+      if (bad) throw new Error(`tick ${t}: ${JSON.stringify(next)}`);
+      s = next;
+      ticks = t;
+    }
+    expect(ticks).toBeGreaterThan(60 * 20); // a real game, not a fluke
+    expect(Math.max(s.score[1], s.score[2])).toBe(GOALS);
+    const back = JSON.parse(JSON.stringify(s));
+    expect(airHockey.isState(back)).toBe(true);
+    expect(back).toEqual(s);
+    expect(airHockey.step(s, { 1: { x: 0, y: 0 }, 2: null })).toBe(s);
+  });
+
+  test('same seed and inputs give the same game, even through a JSON round trip midway', () => {
+    const script = (t: number) => ({ 1: { x: (t * 37) % W, y: H - ((t * 11) % 600) }, 2: { x: (t * 53) % W, y: (t * 13) % 600 } });
+    const a = run(airHockey, run(airHockey, airHockey.setup(9), 0, 1500, script), 1500, 1500, script);
+    const half1 = JSON.parse(JSON.stringify(run(airHockey, airHockey.setup(9), 0, 1500, script)));
+    expect(run(airHockey, half1, 1500, 1500, script)).toEqual(a);
+  });
+
+  test('a mallet swung into the puck sends it towards the rival goal, and a puck in the mouth scores', () => {
+    const s: HockeyState = { ...airHockey.setup(1), serve: 0, puck: { x: W / 2, y: 900, vx: 0, vy: 0 } };
+    // The rival's mallet stands off to the side, so the goal is open.
+    s.mallets = { 1: { x: W / 2, y: 900 + PUCK_R + MALLET_R + 30, vx: 0, vy: 0 }, 2: { x: MALLET_R, y: MALLET_R, vx: 0, vy: 0 } };
+    const struck = run(airHockey, s, 0, 3, () => ({ 1: { x: W / 2, y: 0 }, 2: null }));
+    expect(struck.puck.vy).toBeLessThan(-20);
+    const scored = run(airHockey, struck, 0, 60, () => ({ 1: null, 2: null }));
+    expect(scored.score).toEqual({ 1: 1, 2: 0 });
+    expect(scored.puck.y).toBeLessThan(H / 2); // face-off in the side that conceded
+    // Outside the mouth the end wall bounces it back instead.
+    const wide: HockeyState = { ...s, puck: { x: W / 2 + GOAL_W, y: 100, vx: 0, vy: -20 } };
+    const bounced = run(airHockey, wide, 0, 10, () => ({ 1: null, 2: null }));
+    expect(bounced.score).toEqual({ 1: 0, 2: 0 });
+    expect(bounced.puck.vy).toBeGreaterThan(0);
+  });
+
+  test('junk inputs are refused, wild ones clamped', () => {
+    for (const junk of [NaN, 5, '1,2', null, { x: 1 }, { x: 1, y: 'a' }, { x: Infinity, y: 0 }]) expect(airHockey.input(junk)).toBeNull();
+    expect(airHockey.input({ x: -50, y: 1e9 })).toEqual({ x: 0, y: H });
+    expect(airHockey.isState({ puck: {} })).toBe(false);
   });
 });

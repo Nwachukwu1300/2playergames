@@ -48,7 +48,7 @@ export function parseServer(text: string): ServerMsg | null {
   if (m?.t === 'snap' && s && s.game in playable && s.match && s.outcome && Array.isArray(s.names) && Array.isArray(s.away)) return m;
   if (m?.t === 'error' && typeof m.code === 'string') return m;
   const obj = (x: unknown) => !!x && typeof x === 'object';
-  if (m?.t === 'rt' && Number.isInteger(m.round) && Number.isInteger(m.tick) && (m.seat === 1 || m.seat === 2) && obj(m.state) && (m.held === null || obj(m.held)) && (m.slack === null || Number.isInteger(m.slack))) return m;
+  if (m?.t === 'rt' && Number.isInteger(m.round) && Number.isInteger(m.tick) && (m.seat === 1 || m.seat === 2) && obj(m.state) && (m.held === null || obj(m.held)) && (m.slack === null || Number.isInteger(m.slack)) && Number.isInteger(m.stamp) && typeof m.wait === 'boolean') return m;
   return null;
 }
 

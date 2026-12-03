@@ -40,15 +40,15 @@ export function useFrames<S>(rt: RtPlay | undefined): S | null {
   return state;
 }
 
+/** Web only (phones ignore it): stops the browser from turning two fingers into a pinch zoom or a drag into a scroll. */
+export const noBrowserGestures = { touchAction: 'none' } as ViewStyle;
+
 /**
  * Every finger on a real-time board at once: the responder system has one responder, and it sees all the touches.
  * `ownerAt` names the player a new finger belongs to from where it lands. The finger keeps that player for its whole
  * drag, even across the middle; with two fingers for one player, the newest counts. Positions are board pixels from
  * the top left. Spread the result on the board's touch area.
  */
-/** Web only (phones ignore it): stops the browser from turning two fingers into a pinch zoom or a drag into a scroll. */
-export const noBrowserGestures = { touchAction: 'none' } as ViewStyle;
-
 export function useTouches(ownerAt: (x: number, y: number) => Player, on: { move?: (p: Player, x: number, y: number) => void; down?: (p: Player) => void }) {
   const ref = useRef<HostInstance>(null);
   const origin = useRef({ x: 0, y: 0 });

@@ -3,6 +3,7 @@ import { battleship } from './games/battleship';
 import { checkers } from './games/checkers';
 import { chess } from './games/chess';
 import { FIRST_TO } from './match';
+import { airHockey } from './games/airHockey';
 import { pong } from './games/pong';
 import { isRealtime, RealtimeGame } from './realtime';
 import { connect4 } from './games/connect4';
@@ -22,6 +23,7 @@ export const playable = {
   checkers: { game: checkers, rules: 'Move diagonally forward. Jump to capture, and you must when you can. Reach the far side to crown a king.', firstTo: 1 },
   territory: { game: territory, rules: 'Place tiles. Surround a rival group to flip it. Most tiles after 20 each wins.' },
   pong: { game: pong, rules: 'Slide your paddle to bounce the ball back. First to 7 points wins.', firstTo: 1 },
+  hockey: { game: airHockey, rules: 'Drag your mallet to hit the puck into the far goal. First to 7 goals wins.', firstTo: 1 },
 } satisfies Record<string, Entry>;
 
 type Entry = {
