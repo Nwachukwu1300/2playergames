@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import { Game, load, Outcome, play, save, Seat } from '../../src/engine/core';
+import { battleship as bs, BattleshipState, ShipPlacement } from '../../src/engine/games/battleship';
 import { chess, ChessState } from '../../src/engine/games/chess';
 import { checkers as ck, CheckersState, Piece, QUIET_LIMIT } from '../../src/engine/games/checkers';
 import { COLS, connect4 as c4, ROWS, winningLine } from '../../src/engine/games/connect4';
@@ -343,6 +344,82 @@ describe('Chess', () => {
     expect(play(chess, chess.setup(), 1, m('e2', 'e5'))).toEqual({ ok: false, error: 'illegal-move' });
     expect(play(chess, chess.setup(), 2, m('e7', 'e5'))).toEqual({ ok: false, error: 'not-your-turn' });
     expect(chess.isState({ fen: 'not a fen', seen: ['x'], last: null })).toBe(false);
+  });
+});
+
+describe('Battleship', () => {
+  // Ships in rows 0, 2, 4, 6, 8 from column 0 (lengths 5, 4, 3, 3, 2).
+  const rows: ShipPlacement[] = [0, 2, 4, 6, 8].map((r) => ({ r, c: 0, across: true }));
+  const placed = (): BattleshipState => run(bs, [{ fleet: rows }, { fleet: rows }]);
+
+  test('both place at once, and nobody fires until both fleets are in', () => {
+    const r = play(bs, bs.setup(), 2, { fleet: rows });
+    if (!r.ok) throw new Error(r.error);
+    expect(bs.outcome(r.state)).toEqual({ status: 'playing', toMove: [1] });
+    expect(play(bs, r.state, 2, { shot: 0 })).toEqual({ ok: false, error: 'not-your-turn' });
+    expect(play(bs, r.state, 1, { shot: 0 })).toEqual({ ok: false, error: 'illegal-move' });
+  });
+
+  test.each([
+    ['overlapping', [{ r: 0, c: 0, across: true }, { r: 0, c: 0, across: false }, ...rows.slice(2)]],
+    ['off the grid', [{ r: 0, c: 6, across: true }, ...rows.slice(1)]],
+    ['missing a ship', rows.slice(1)],
+    ['not numbers', [{ r: '0', c: 0, across: true }, ...rows.slice(1)]],
+  ])('rejects a fleet that is %s', (_, fleet) => {
+    expect(play(bs, bs.setup(), 1, { fleet })).toEqual({ ok: false, error: 'illegal-move' });
+  });
+
+  test('extra fields on a fleet are dropped, not saved', () => {
+    const r = play(bs, bs.setup(), 1, { fleet: rows.map((p) => ({ ...p, evil: 'x'.repeat(1000) })), more: 1 });
+    if (!r.ok) throw new Error(r.error);
+    expect(JSON.stringify(r.state)).not.toContain('evil');
+  });
+
+  test('hits, misses, sinking, and turns alternate either way', () => {
+    // Seat 1 hits (cell 80 is the 2-long ship in row 8), seat 2 misses, seat 1 sinks it.
+    const s = run(bs, [{ shot: 80 }, { shot: 99 }, { shot: 81 }], placed());
+    const v = bs.view(s, 1);
+    expect(v.myShots).toEqual([{ cell: 80, hit: true }, { cell: 81, hit: true }]);
+    expect(v.sunk).toEqual([[80, 81]]);
+    expect(bs.view(s, 2).atMe).toEqual([80, 81]);
+    expect(s.turn).toBe(2);
+    expect(play(bs, s, 2, { shot: 99 })).toEqual({ ok: false, error: 'illegal-move' }); // already fired there
+  });
+
+  test('sinking every ship wins', () => {
+    const cells = [0, 1, 2, 3, 4, 20, 21, 22, 23, 40, 41, 42, 60, 61, 62, 80, 81];
+    const moves = cells.flatMap((c, i) => [{ shot: c }, { shot: 99 - i }]).slice(0, -1);
+    expect(bs.outcome(run(bs, moves, placed()))).toEqual({ status: 'win', winner: 1 });
+  });
+
+  test('random games finish and survive save and load', () => {
+    expect(randomGames(bs, 10).every((o) => o.status === 'win')).toBe(true);
+  });
+
+  test("a player's view never holds the rival's ships until they are sunk or the game ends", () => {
+    let seed = 3;
+    const rand = (k: number) => (seed = (seed * 1103515245 + 12345) % 2 ** 31) % k;
+    let s = placed();
+    for (;;) {
+      for (const seat of [1, 2] as Seat[]) {
+        const v = bs.view(s, seat);
+        const rival = s.fleets[seat === 1 ? 2 : 1]!;
+        // Only these fields, so a new field can't leak something unnoticed.
+        expect(Object.keys(v).sort()).toEqual(['atMe', 'mine', 'myShots', 'rival', 'rivalReady', 'sunk', 'turn']);
+        expect(v.mine).toEqual(s.fleets[seat]);
+        if (bs.outcome(s).status === 'playing') expect(v.rival).toBeNull();
+        // Every rival ship cell the view shows must be one this player has already hit.
+        const shown = [...v.sunk.flat(), ...v.myShots.filter((x) => x.hit).map((x) => x.cell)];
+        for (const c of shown) expect(s.shots[seat]).toContain(c);
+        for (const ship of v.sunk) expect(rival).toContainEqual(ship);
+      }
+      const o = bs.outcome(s);
+      if (o.status !== 'playing') break;
+      const ms = bs.moves(s, o.toMove[0]);
+      const r = play(bs, s, o.toMove[0], ms[rand(ms.length)]);
+      if (!r.ok) throw new Error(r.error);
+      s = r.state;
+    }
   });
 });
 

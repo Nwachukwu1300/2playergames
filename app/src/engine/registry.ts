@@ -1,4 +1,5 @@
 import { Game } from './core';
+import { battleship } from './games/battleship';
 import { checkers } from './games/checkers';
 import { chess } from './games/chess';
 import { FIRST_TO } from './match';
@@ -15,6 +16,7 @@ export const playable = {
   dots: { game: dotsAndBoxes, rules: 'Draw lines. Close a box to score and go again.' },
   rps: { game: rockPaperScissors, rules: 'Pick in secret. Rock, paper or scissors.' },
   chess: { game: chess, rules: 'Standard chess. Checkmate the king to win.', firstTo: 1 },
+  ship: { game: battleship, rules: 'Hide your fleet, then take turns firing. Sink every ship to win.', firstTo: 1, faceToFace: false },
   checkers: { game: checkers, rules: 'Move diagonally forward. Jump to capture, and you must when you can. Reach the far side to crown a king.', firstTo: 1 },
   territory: { game: territory, rules: 'Place tiles. Surround a rival group to flip it. Most tiles after 20 each wins.' },
 } satisfies Record<string, Entry>;

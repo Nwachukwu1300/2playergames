@@ -6,6 +6,7 @@ import { Button, IconButton } from '../components/Button';
 import { Avatar } from '../components/RivalryCard';
 import { ConnectionPill } from '../components/ConnectionPill';
 import { BoardProps } from '../boards/shared';
+import { BattleshipBoard } from '../boards/BattleshipBoard';
 import { C4Board } from '../boards/C4Board';
 import { CheckersBoard } from '../boards/CheckersBoard';
 import { ChessBoard } from '../boards/ChessBoard';
@@ -29,6 +30,7 @@ const boards: Record<PlayableId, ComponentType<BoardProps<any>>> = {
   territory: TerritoryBoard,
   checkers: CheckersBoard,
   chess: ChessBoard,
+  ship: BattleshipBoard,
   rps: RpsPad,
 };
 
