@@ -3,7 +3,7 @@
 // 12 bits can be guessed, so the QR code carries a long key instead, and the referee can turn the typed code off.
 
 /** No 0/O or 1/I, so a code read across the table can't be mistyped. 32 symbols = 5 bits each. */
-const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 4;
 export const SCHEME = 'twoplayergames';
 
@@ -61,4 +61,13 @@ const LOCAL_IFACE = /^(en|wlan|ap|swlan|bridge)/;
 /** This phone's address on the shared WiFi or hotspot, from every interface's IPv4 address; null if there is none. */
 export function pickLocalIp(list: { name: string; ip: string }[]): string | null {
   return list.find((a) => LOCAL_IFACE.test(a.name) && isIPv4(a.ip))?.ip ?? null;
+}
+
+/** Online room codes: 6 symbols, 30 bits, since anyone on the internet could guess. */
+export const ONLINE_CODE_LENGTH = 6;
+
+/** The room code in an invite link (https://…/j/CODE, or twoplayergames://online/CODE when the app opens from one); null for anything else. */
+export function inviteCode(text: string): string | null {
+  const m = text.trim().match(new RegExp(`/(?:j|online)/([A-Za-z0-9]{${ONLINE_CODE_LENGTH}})$`));
+  return m ? m[1].toUpperCase() : null;
 }

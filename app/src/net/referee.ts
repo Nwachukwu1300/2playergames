@@ -13,10 +13,31 @@ const MAX_WAIT_MS = 60_000;
  */
 export const TYPED_BUDGET = 100;
 
+/** Wrong codes per remote address. Per address, so someone guessing can't lock the real friend out. */
+export class Backoff {
+  private misses = new Map<string, { count: number; until: number }>();
+
+  /** True while `from` must wait before its next try. */
+  waiting(from: string, now: number) {
+    const m = this.misses.get(from);
+    return !!m && now < m.until;
+  }
+
+  miss(from: string, now: number) {
+    const count = (this.misses.get(from)?.count ?? 0) + 1;
+    const wait = count > FREE_MISSES ? Math.min(MAX_WAIT_MS, 1000 * 2 ** (count - FREE_MISSES - 1)) : 0;
+    this.misses.set(from, { count, until: now + wait });
+  }
+
+  /** Drops addresses that stopped guessing a while ago, so a long running server doesn't fill up. */
+  forget(now: number) {
+    for (const [from, m] of this.misses) if (now - m.until > 10 * MAX_WAIT_MS) this.misses.delete(from);
+  }
+}
+
 export class Referee {
   private links: [Link | null, Link | null] = [null, null];
-  /** Wrong codes per remote address. Per address, so someone guessing can't lock the real friend out. */
-  private misses = new Map<string, { count: number; until: number }>();
+  private backoff = new Backoff();
   private totalMisses = 0;
 
   /**
@@ -45,17 +66,12 @@ export class Referee {
         const msg = parseClient(text);
         if (!msg) return;
         if (msg.t === 'hello') {
-          const m = from === undefined ? undefined : this.misses.get(from);
-          if (m && now() < m.until) return fail('slow-down');
+          if (from !== undefined && this.backoff.waiting(from, now())) return fail('slow-down');
           const typedOff = this.totalMisses >= TYPED_BUDGET;
           if (msg.room === this.typedCode && typedOff) return fail('typed-off');
           if (msg.room !== this.key && msg.room !== this.typedCode) {
             this.totalMisses++;
-            if (from !== undefined) {
-              const count = (m?.count ?? 0) + 1;
-              const wait = count > FREE_MISSES ? Math.min(MAX_WAIT_MS, 1000 * 2 ** (count - FREE_MISSES - 1)) : 0;
-              this.misses.set(from, { count, until: now() + wait });
-            }
+            if (from !== undefined) this.backoff.miss(from, now());
             return fail('wrong-room');
           }
           const p = this.room.join(msg.token, msg.name);

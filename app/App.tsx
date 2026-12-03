@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { BackHandler, View } from 'react-native';
+import { BackHandler, Linking, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Fredoka_600SemiBold, Fredoka_700Bold } from '@expo-google-fonts/fredoka';
 import { Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold } from '@expo-google-fonts/nunito';
-import { PlayableId } from './src/engine/registry';
+import { PlayableId, playableIds } from './src/engine/registry';
+import { inviteCode } from './src/net/code';
 import { GamePage, Seating } from './src/screens/GamePage';
 import { Home } from './src/screens/Home';
-import { Lobby } from './src/screens/Lobby';
+import { Lobby, LobbyMode } from './src/screens/Lobby';
 import { Match } from './src/screens/Match';
 import type { Net } from './src/net/local';
 import { Result } from './src/screens/Result';
@@ -18,7 +19,7 @@ import { colors } from './src/theme/tokens';
 type Route =
   | { name: 'home' }
   | { name: 'game'; id: PlayableId }
-  | { name: 'lobby'; id: PlayableId; role: 'host' | 'join' }
+  | { name: 'lobby'; id: PlayableId; mode: LobbyMode; role: 'host' | 'join'; code?: string }
   | { name: 'match'; id: PlayableId; seating: Seating; key: number; net?: Net }
   | { name: 'result'; record: MatchRecord; seating: Seating; twoPhones: boolean };
 
@@ -30,6 +31,17 @@ export default function App() {
 
   useEffect(() => {
     loadHistory().then(setHistory);
+  }, []);
+
+  // An invite link opens the online join screen and joins straight away. The joiner plays the host's game, so `id` is unused.
+  useEffect(() => {
+    const open = (url?: string | null) => {
+      const code = url && inviteCode(url);
+      if (code) setStack((s) => [...s, { name: 'lobby', id: playableIds[0], mode: 'online', role: 'join', code }]);
+    };
+    Linking.getInitialURL().then(open);
+    const sub = Linking.addEventListener('url', (e) => open(e.url));
+    return () => sub.remove();
   }, []);
 
   const update = (h: History) => {
@@ -65,13 +77,15 @@ export default function App() {
           history={history}
           onBack={back}
           onStart={(seating) => push({ name: 'match', id: route.id, seating, key: Date.now() })}
-          onLobby={(role) => push({ name: 'lobby', id: route.id, role })}
+          onLobby={(role, mode) => push({ name: 'lobby', id: route.id, mode, role })}
         />
       )}
       {route.name === 'lobby' && (
         <Lobby
           id={route.id}
+          mode={route.mode}
           role={route.role}
+          code={route.code}
           name={history.names[0]}
           onBack={back}
           // Replace the lobby, so leaving the match goes back to the game page. The joiner plays the host's game.

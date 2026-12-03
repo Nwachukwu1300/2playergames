@@ -13,7 +13,7 @@ import { dialTcp, hostTcp } from './tcp';
 export type Net = { client: Client; mode: 'local' | 'online'; stop: () => void };
 
 /** Thrown as Error messages so screens can say something useful. */
-export type SetupError = 'no-network' | 'bad-code' | 'port-busy';
+export type SetupError = 'no-network' | 'bad-code' | 'port-busy' | 'no-internet' | 'busy' | 'server-down';
 
 const newToken = () => toHex(Crypto.getRandomBytes(16));
 

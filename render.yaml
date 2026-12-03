@@ -1,0 +1,18 @@
+# Render Blueprint for the online game server (Stage 5). The server bundles the app's own referee code from app/src/net.
+services:
+  - type: web
+    name: twoplayergames
+    runtime: node
+    plan: free
+    buildCommand: cd server && npm ci && npm run build
+    startCommand: node server/dist/main.js
+    healthCheckPath: /health
+    envVars:
+      - key: TRUST_PROXY
+        value: "1"
+    buildFilter:
+      paths:
+        - server/**
+        - app/src/net/**
+        - app/src/engine/**
+        - render.yaml

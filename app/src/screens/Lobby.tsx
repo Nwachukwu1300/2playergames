@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import { ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -7,15 +7,21 @@ import { Button, IconButton } from '../components/Button';
 import { ConnectionPill } from '../components/ConnectionPill';
 import { PlayerToken } from '../components/PlayerBadge';
 import { PlayableId } from '../engine/registry';
-import { CODE_LENGTH, cleanCode } from '../net/code';
+import { CODE_LENGTH, cleanCode, ONLINE_CODE_LENGTH } from '../net/code';
 import type { Net } from '../net/local';
 import { colors, fonts, swatches } from '../theme/tokens';
 
-// Loaded only when a lobby opens: the TCP module needs native code that Expo Go and the web don't have.
-const local = () => import('../net/local');
+export type LobbyMode = 'local' | 'online';
+type Opened = Net & { code?: string; qr?: string; invite?: string };
 
-/** How long the joiner looks for a room before saying it can't find it. */
-const FIND_MS = 10000;
+/** Hosts a room, or joins one when `input` is given. Network code loads only now: the TCP module needs native code that Expo Go and the web don't have. */
+const open = (mode: LobbyMode, id: PlayableId, name: string, input?: string): Promise<Opened> =>
+  mode === 'online'
+    ? import('../net/online').then((m) => (input === undefined ? m.hostOnline(id, name) : m.joinOnline(input, name)))
+    : import('../net/local').then((m) => (input === undefined ? m.hostLocal(id, name) : m.joinLocal(input, name)));
+
+/** How long the joiner looks for a room before saying it can't find it. Online allows for a slow mobile connection. */
+const FIND_MS = { local: 10000, online: 20000 };
 
 const messages: Record<string, string> = {
   'no-network': 'Join a WiFi network or turn on a hotspot first. You don’t need internet.',
@@ -26,13 +32,34 @@ const messages: Record<string, string> = {
   'slow-down': 'Too many wrong codes. Wait a minute, then try again.',
   'typed-off': 'Someone nearby kept guessing codes, so typing is off for this room. Scan the QR code instead.',
   'not-found': 'Couldn’t find that room. Check you’re on the same WiFi as the host.',
+  'not-found-online': 'Couldn’t reach that room. Check your internet and the code.',
+  'no-internet': 'Couldn’t reach the game server. Check your internet and try again.',
+  busy: 'Too many rooms opened from here. Wait a few minutes, then try again.',
+  'server-down': 'The game server isn’t answering. Try again in a minute.',
 };
 const say = (e: unknown) => messages[e instanceof Error ? e.message : String(e)] ?? 'Something went wrong. Try again.';
 
 /** Local room: the host shows a QR code and room code (moodboard "Local room waiting for player 2"); the joiner scans or types it. */
-export function Lobby({ id, role, name, onBack, onReady }: { id: PlayableId; role: 'host' | 'join'; name: string; onBack: () => void; onReady: (net: Net) => void }) {
+export function Lobby({
+  id,
+  mode,
+  role,
+  name,
+  code: startCode,
+  onBack,
+  onReady,
+}: {
+  id: PlayableId;
+  mode: LobbyMode;
+  role: 'host' | 'join';
+  name: string;
+  /** Join this code straight away (from an invite link). */
+  code?: string;
+  onBack: () => void;
+  onReady: (net: Net) => void;
+}) {
   const insets = useSafeAreaInsets();
-  const [net, setNet] = useState<(Net & { code?: string; qr?: string }) | null>(null);
+  const [net, setNet] = useState<Opened | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [, bump] = useReducer((n: number) => n + 1, 0);
@@ -44,7 +71,7 @@ export function Lobby({ id, role, name, onBack, onReady }: { id: PlayableId; rol
     if (role !== 'host') return;
     let live = true;
     let opened: Net | null = null;
-    local().then((m) => m.hostLocal(id, name)).then(
+    open(mode, id, name).then(
       (n) => {
         opened = n;
         if (live) setNet(n);
@@ -56,7 +83,20 @@ export function Lobby({ id, role, name, onBack, onReady }: { id: PlayableId; rol
       live = false;
       if (!handedOff.current) opened?.stop();
     };
-  }, [role, id, name, attempt]);
+  }, [mode, role, id, name, attempt]);
+
+  // Joiner from an invite link: join as soon as the screen shows.
+  useEffect(() => {
+    if (role !== 'join' || !startCode) return;
+    let live = true;
+    open(mode, id, name, startCode).then(
+      (n) => (live ? setNet(n) : n.stop()),
+      (e) => live && setError(say(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [mode, role, id, name, startCode]);
 
   // Joiner: stop the attempt if the screen closes.
   useEffect(() => () => void (role === 'join' && !handedOff.current && net?.stop()), [role, net]);
@@ -80,21 +120,19 @@ export function Lobby({ id, role, name, onBack, onReady }: { id: PlayableId; rol
     if (role !== 'join') return unlisten;
     const t = setTimeout(() => {
       if (c.snap) return;
-      setError(messages['not-found']);
+      setError(messages[mode === 'online' ? 'not-found-online' : 'not-found']);
       net.stop();
       setNet(null);
-    }, FIND_MS);
+    }, FIND_MS[mode]);
     return () => {
       clearTimeout(t);
       unlisten();
     };
-  }, [net, role]);
+  }, [net, role, mode]);
 
   const join = (input: string) => {
     setError(null);
-    local()
-      .then((m) => m.joinLocal(input, name))
-      .then(setNet, (e) => setError(say(e)));
+    open(mode, id, name, input).then(setNet, (e) => setError(say(e)));
   };
 
   return (
@@ -102,12 +140,12 @@ export function Lobby({ id, role, name, onBack, onReady }: { id: PlayableId; rol
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24, paddingHorizontal: 20, gap: 20, maxWidth: 520, width: '100%', alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <IconButton icon="back" label={role === 'host' ? 'Cancel room' : 'Back'} onPress={onBack} />
-          <ConnectionPill state="local" />
+          <ConnectionPill state={mode} />
         </View>
         {role === 'host' ? <HostView net={net} name={name} error={error} onRetry={() => {
               setError(null);
               setAttempt((a) => a + 1);
-            }} onCancel={onBack} /> : <JoinView busy={net !== null} error={error} onJoin={join} />}
+            }} onCancel={onBack} /> : <JoinView mode={mode} startCode={startCode} busy={net !== null} error={error} onJoin={join} />}
       </ScrollView>
     </View>
   );
@@ -135,22 +173,31 @@ function ErrorText({ error }: { error: string | null }) {
 
 const card = { alignSelf: 'center', backgroundColor: colors.white, borderWidth: 4, borderBottomWidth: 11, borderColor: colors.ink, borderRadius: 32, padding: 22 } as const;
 
-function HostView({ net, name, error, onRetry, onCancel }: { net: { code?: string; qr?: string } | null; name: string; error: string | null; onRetry: () => void; onCancel: () => void }) {
+function HostView({ net, name, error, onRetry, onCancel }: { net: Opened | null; name: string; error: string | null; onRetry: () => void; onCancel: () => void }) {
+  // Six online tiles have to fit a 360 point wide phone.
+  const small = (net?.code?.length ?? 0) > CODE_LENGTH;
+  const invite = net?.invite;
   return (
     <>
-      <Title title={net ? 'Room ready!' : error ? 'No room yet' : 'Opening room…'} hint="Your friend scans this with the app, or types the code." />
-      {net?.qr && net.code ? (
+      <Title
+        title={net ? 'Room ready!' : error ? 'No room yet' : 'Opening room…'}
+        hint={invite ? 'Send your friend the invite, or tell them the code.' : 'Your friend scans this with the app, or types the code.'}
+      />
+      {net?.code ? (
         <>
-          <View style={card} accessible accessibilityLabel={`QR code for room ${net.code.split('').join(' ')}`}>
-            <QRCode value={net.qr} size={196} color={colors.ink} backgroundColor={colors.white} />
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }} accessible accessibilityLabel={`Room code ${net.code.split('').join(' ')}`}>
+          {net.qr && (
+            <View style={card} accessible accessibilityLabel={`QR code for room ${net.code.split('').join(' ')}`}>
+              <QRCode value={net.qr} size={196} color={colors.ink} backgroundColor={colors.white} />
+            </View>
+          )}
+          <View style={{ flexDirection: 'row', gap: small ? 6 : 8, justifyContent: 'center' }} accessible accessibilityLabel={`Room code ${net.code.split('').join(' ')}`}>
             {net.code.split('').map((ch, i) => (
-              <View key={i} style={{ width: 54, height: 66, borderRadius: 18, backgroundColor: colors.white, borderWidth: 3, borderBottomWidth: 8, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ fontFamily: fonts.display, fontSize: 34, color: colors.ink }}>{ch}</Text>
+              <View key={i} style={{ width: small ? 46 : 54, height: small ? 60 : 66, borderRadius: small ? 16 : 18, backgroundColor: colors.white, borderWidth: 3, borderBottomWidth: 8, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ fontFamily: fonts.display, fontSize: small ? 28 : 34, color: colors.ink }}>{ch}</Text>
               </View>
             ))}
           </View>
+          {invite && <Button label="Send invite" variant="sunny" onPress={() => Share.share({ message: `Join my match! ${invite} (code ${net.code})` })} />}
         </>
       ) : (
         <ErrorText error={error} />
@@ -176,8 +223,9 @@ function HostView({ net, name, error, onRetry, onCancel }: { net: { code?: strin
   );
 }
 
-function JoinView({ busy, error, onJoin }: { busy: boolean; error: string | null; onJoin: (input: string) => void }) {
-  const [code, setCode] = useState('');
+function JoinView({ mode, startCode, busy, error, onJoin }: { mode: LobbyMode; startCode?: string; busy: boolean; error: string | null; onJoin: (input: string) => void }) {
+  const length = mode === 'online' ? ONLINE_CODE_LENGTH : CODE_LENGTH;
+  const [code, setCode] = useState(startCode ?? '');
   const [scanning, setScanning] = useState(false);
   const [camera, askCamera] = useCameraPermissions();
   const [cameraOff, setCameraOff] = useState(false);
@@ -192,8 +240,8 @@ function JoinView({ busy, error, onJoin }: { busy: boolean; error: string | null
 
   return (
     <>
-      <Title title="Join a room" hint={`Scan your friend’s QR code, or type their ${CODE_LENGTH} letter code.`} />
-      {scanning ? (
+      <Title title="Join a room" hint={mode === 'online' ? `Type your friend’s ${length} letter code.` : `Scan your friend’s QR code, or type their ${length} letter code.`} />
+      {mode === 'online' ? null : scanning ? (
         <View style={[card, { padding: 0, overflow: 'hidden' }]}>
           <CameraView
             style={{ width: 240, height: 240 }}
@@ -214,19 +262,19 @@ function JoinView({ busy, error, onJoin }: { busy: boolean; error: string | null
 
       <TextInput
         value={code}
-        onChangeText={(t) => setCode(cleanCode(t).slice(0, CODE_LENGTH))}
+        onChangeText={(t) => setCode(cleanCode(t).slice(0, length))}
         placeholder="CODE"
         placeholderTextColor={colors.line}
         autoCapitalize="characters"
         autoCorrect={false}
-        maxLength={CODE_LENGTH + 2}
+        maxLength={length + 2}
         editable={!busy}
         returnKeyType="go"
-        onSubmitEditing={() => code.length === CODE_LENGTH && onJoin(code)}
+        onSubmitEditing={() => code.length === length && onJoin(code)}
         accessibilityLabel="Room code"
         style={{ alignSelf: 'center', width: 260, height: 72, borderRadius: 20, borderWidth: 3, borderBottomWidth: 8, borderColor: colors.ink, backgroundColor: colors.white, textAlign: 'center', fontFamily: fonts.display, fontSize: 34, letterSpacing: 14, color: colors.ink }}
       />
-      <Button label={busy ? 'Looking for the room…' : 'Join'} variant="sunny" disabled={busy || code.length !== CODE_LENGTH} onPress={() => onJoin(code)} />
+      <Button label={busy ? 'Looking for the room…' : 'Join'} variant="sunny" disabled={busy || code.length !== length} onPress={() => onJoin(code)} />
       <ErrorText error={error} />
     </>
   );

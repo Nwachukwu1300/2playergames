@@ -1,0 +1,81 @@
+// End to end: the app's real Client plays a match through this server over WebSockets.
+// Runs against a local server, or against a deployed one with SERVER_URL=https://….
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { Client } from '../../app/src/net/client';
+import { dialWs } from '../../app/src/net/ws';
+import { start } from './index';
+
+let base = process.env.SERVER_URL ?? '';
+let stop = async () => {};
+
+before(async () => {
+  if (base) return;
+  const s = await start(0);
+  base = `http://127.0.0.1:${s.port}`;
+  stop = s.stop;
+});
+const opened: Client[] = [];
+// Close every client even when a test fails, or their reconnect timers keep the run from exiting.
+after(() => {
+  opened.forEach((c) => c.close());
+  return stop();
+});
+
+const until = async (what: string, ok: () => boolean, ms = 10_000) => {
+  for (const end = Date.now() + ms; !ok(); await new Promise((r) => setTimeout(r, 20))) if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+};
+const player = (room: string, token: string, name: string) => {
+  const c = new Client(dialWs(base.replace(/^http/, 'ws')), { room, token, name });
+  opened.push(c);
+  return c;
+};
+const newRoom = async (game: string) => {
+  const res = await fetch(`${base}/rooms`, { method: 'POST', body: JSON.stringify({ game }) });
+  return { status: res.status, body: await res.json() };
+};
+
+test('health check and bad requests', async () => {
+  assert.equal((await fetch(`${base}/health`)).status, 200);
+  assert.equal((await newRoom('chess')).status, 400);
+  assert.equal((await fetch(`${base}/rooms`, { method: 'POST', body: 'not json' })).status, 400);
+  assert.equal((await fetch(`${base}/nope`)).status, 404);
+});
+
+test('two players finish a match, and a dropped player rejoins without a move counting twice', async () => {
+  const { status, body: room } = await newRoom('ttt');
+  assert.equal(status, 200);
+  const host = player(room.key, 'host-token', 'Ada');
+  let guest = player(room.code, 'guest-token', 'Bo');
+  await until('both players in', () => host.snap?.away[1] === false && guest.snap?.you === 2);
+
+  host.move(0);
+  await until('host move', () => guest.snap?.moves === 1);
+  guest.move(4);
+  await until('guest move', () => host.snap?.moves === 2);
+
+  // The guest's phone drops off; the host sees it, then the guest comes back with the same token.
+  guest.close();
+  await until('host sees guest gone', () => host.snap?.away[1] === true);
+  guest = player(room.code, 'guest-token', 'Bo');
+  await until('guest back', () => guest.snap?.you === 2 && host.snap?.away[1] === false);
+  assert.equal(guest.snap?.moves, 2);
+
+  for (const [c, cell, n] of [[host, 1, 3], [guest, 5, 4], [host, 2, 5]] as const) {
+    c.move(cell);
+    await until(`move ${n}`, () => host.snap?.moves === n && guest.snap?.moves === n);
+  }
+  assert.deepEqual(guest.snap?.outcome, { status: 'win', winner: 1 });
+  host.close();
+  guest.close();
+});
+
+test('a wrong code is turned away, and the invite page shows the code', async () => {
+  const stranger = player('ZZZZZZ', 'x-token', 'X');
+  await until('rejected', () => stranger.status === 'rejected');
+  assert.equal(stranger.error, 'wrong-room');
+
+  const { body: room } = await newRoom('rps');
+  const page = await (await fetch(`${base}/j/${room.code}`)).text();
+  assert.match(page, new RegExp(`twoplayergames://online/${room.code}`));
+});
