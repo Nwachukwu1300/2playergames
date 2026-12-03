@@ -8,6 +8,7 @@ import { ConnectionPill } from '../components/ConnectionPill';
 import { BoardProps } from '../boards/shared';
 import { C4Board } from '../boards/C4Board';
 import { CheckersBoard } from '../boards/CheckersBoard';
+import { ChessBoard } from '../boards/ChessBoard';
 import { DotsBoard } from '../boards/DotsBoard';
 import { TerritoryBoard } from '../boards/TerritoryBoard';
 import { RpsPad } from '../boards/RpsPad';
@@ -27,6 +28,7 @@ const boards: Record<PlayableId, ComponentType<BoardProps<any>>> = {
   dots: DotsBoard,
   territory: TerritoryBoard,
   checkers: CheckersBoard,
+  chess: ChessBoard,
   rps: RpsPad,
 };
 

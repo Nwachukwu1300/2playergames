@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import { Game, load, Outcome, play, save, Seat } from '../../src/engine/core';
+import { chess, ChessState } from '../../src/engine/games/chess';
 import { checkers as ck, CheckersState, Piece, QUIET_LIMIT } from '../../src/engine/games/checkers';
 import { COLS, connect4 as c4, ROWS, winningLine } from '../../src/engine/games/connect4';
 import { boxEdges, dotsAndBoxes as dots, EDGES, scores } from '../../src/engine/games/dotsAndBoxes';
@@ -21,14 +22,14 @@ function run<S, M>(game: Game<S, M, any>, moves: M[], s = game.setup()): S {
 }
 
 /** Plays many seeded random games to the end; returns how each ended. */
-function randomGames<S>(game: Game<S, any, any>, n: number, check: (s: S) => void = () => {}): Outcome[] {
+function randomGames<S>(game: Game<S, any, any>, n: number, check: (s: S) => void = () => {}, maxSteps = 500): Outcome[] {
   let seed = 7;
   const rand = (k: number) => (seed = (seed * 1103515245 + 12345) % 2 ** 31) % k;
   const ends: Outcome[] = [];
   for (let g = 0; g < n; g++) {
     let s = game.setup();
     for (let steps = 0; ; steps++) {
-      if (steps > 500) throw new Error('game never ended');
+      if (steps > maxSteps) throw new Error('game never ended');
       const o = game.outcome(s);
       if (o.status !== 'playing') {
         ends.push(o);
@@ -301,6 +302,47 @@ describe('Checkers', () => {
   test('rejects illegal moves and bad saves', () => {
     expect(play(ck, ck.setup(), 1, { from: 21, to: 13 })).toEqual({ ok: false, error: 'illegal-move' });
     expect(ck.isState({ ...ck.setup(), chain: 3 })).toBe(false);
+  });
+});
+
+describe('Chess', () => {
+  const at = (fen: string): ChessState => ({ fen, seen: [fen.split(' ').slice(0, 4).join(' ')], last: null });
+  const m = (from: string, to: string) => ({ from, to });
+
+  test("fool's mate wins for black (seat 2)", () => {
+    const s = run(chess, [m('f2', 'f3'), m('e7', 'e5'), m('g2', 'g4'), m('d8', 'h4')]);
+    expect(chess.outcome(s)).toEqual({ status: 'win', winner: 2 });
+    expect(chess.moves(s, 1)).toEqual([]);
+  });
+
+  test('stalemate and bare kings are draws', () => {
+    expect(chess.outcome(at('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1'))).toEqual({ status: 'draw' });
+    expect(chess.outcome(at('8/8/4k3/8/8/4K3/8/8 w - - 0 1'))).toEqual({ status: 'draw' });
+  });
+
+  test('a pawn on the last rank offers all four promotions', () => {
+    const s = at('8/P7/8/8/8/8/8/k6K w - - 0 1');
+    expect(chess.moves(s, 1).filter((x) => x.to === 'a8').map((x) => x.promotion).sort()).toEqual(['b', 'n', 'q', 'r']);
+    const r = play(chess, s, 1, { from: 'a7', to: 'a8', promotion: 'n' });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.fen.startsWith('N7/')).toBe(true);
+  });
+
+  test('the same position three times is a draw', () => {
+    const shuffle = [m('g1', 'f3'), m('g8', 'f6'), m('f3', 'g1'), m('f6', 'g8')];
+    expect(chess.outcome(run(chess, shuffle)).status).toBe('playing');
+    expect(chess.outcome(run(chess, [...shuffle, ...shuffle]))).toEqual({ status: 'draw' });
+  });
+
+  test('random games finish and survive save and load', () => {
+    const ends = randomGames(chess, 3, () => {}, 2000);
+    expect(ends.every((o) => o.status !== 'playing')).toBe(true);
+  });
+
+  test('rejects illegal moves, moving out of turn and bad saves', () => {
+    expect(play(chess, chess.setup(), 1, m('e2', 'e5'))).toEqual({ ok: false, error: 'illegal-move' });
+    expect(play(chess, chess.setup(), 2, m('e7', 'e5'))).toEqual({ ok: false, error: 'not-your-turn' });
+    expect(chess.isState({ fen: 'not a fen', seen: ['x'], last: null })).toBe(false);
   });
 });
 
