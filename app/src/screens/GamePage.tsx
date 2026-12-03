@@ -28,7 +28,7 @@ export function GamePage({
   history: History;
   onBack: () => void;
   onStart: (seating: Seating) => void;
-  onLobby: (role: 'host' | 'join') => void;
+  onLobby: (role: 'host' | 'join', mode: 'local' | 'online') => void;
 }) {
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<PlayMode>('same');
@@ -64,12 +64,12 @@ export function GamePage({
           </View>
 
           <Text style={{ fontFamily: fonts.bodyHeavy, fontSize: 14, letterSpacing: 1.5, color: colors.muted }}>HOW TO PLAY</Text>
-          <ModePicker value={mode} onChange={setMode} available={['same', 'local']} />
+          <ModePicker value={mode} onChange={setMode} available={['same', 'local', 'online']} />
 
-          {mode === 'local' && (
+          {mode !== 'same' && (
             <View style={{ gap: 12 }}>
-              <Button label="Host a room" variant="sunny" onPress={() => onLobby('host')} />
-              <Button label="Join a room" variant="plain" onPress={() => onLobby('join')} />
+              <Button label={mode === 'online' ? 'Host online room' : 'Host a room'} variant="sunny" onPress={() => onLobby('host', mode)} />
+              <Button label={mode === 'online' ? 'Join online room' : 'Join a room'} variant="plain" onPress={() => onLobby('join', mode)} />
             </View>
           )}
 

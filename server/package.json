@@ -1,0 +1,23 @@
+{
+  "name": "twoplayergames-server",
+  "private": true,
+  "description": "Online rooms for 2 Player Games. Runs the app's own referee code (app/src/net) behind a WebSocket.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --platform=node --target=node22 --outfile=dist/main.js",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "test": "esbuild src/smoke.test.ts --bundle --platform=node --target=node22 --outfile=dist/smoke.test.js && node --test dist/smoke.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
