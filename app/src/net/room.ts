@@ -51,7 +51,7 @@ export class Room {
     let i = d.players.findIndex((p) => p?.token === token);
     if (i === -1) i = d.players.findIndex((p) => p === null);
     if (i === -1) return null;
-    d.players[i] = { token, name };
+    d.players[i] = { token, name: distinctName(name, d.players[1 - i]?.name, i) };
     d.away[i] = false;
     return (i + 1) as Seat;
   }
@@ -103,4 +103,15 @@ export class Room {
       moves: d.moves,
     };
   }
+}
+
+/**
+ * Both phones start out called "Player 1", so a name the rival already has gets changed:
+ * a default name becomes this seat's default ("Player 2"), any other gets " 2" on the end.
+ */
+export function distinctName(name: string, rival: string | undefined, index: number): string {
+  const same = (a: string) => a.toLowerCase() === rival?.toLowerCase();
+  if (!same(name)) return name;
+  const seatDefault = `Player ${index + 1}`;
+  return /^player \d$/i.test(name) && !same(seatDefault) ? seatDefault : `${name.slice(0, 22)} 2`;
 }

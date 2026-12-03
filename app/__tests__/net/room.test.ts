@@ -7,7 +7,7 @@ import { Client, inProcess } from '../../src/net/client';
 import { encode, lineReader, MAX_MESSAGE, parseClient } from '../../src/net/protocol';
 import { cleanCode, hostFromCode, KEY_LENGTH, makeCode, qrValue, readCode, readQr, toHex } from '../../src/net/code';
 import { FREE_MISSES, Referee, TYPED_BUDGET } from '../../src/net/referee';
-import { Room } from '../../src/net/room';
+import { distinctName, Room } from '../../src/net/room';
 
 /** A room with both players in. */
 function fullRoom(id: (typeof playableIds)[number]) {
@@ -39,6 +39,18 @@ function playMatch(room: Room): number {
   }
   throw new Error('match never ended');
 }
+
+test('two players never share a name', () => {
+  const room = Room.create('ttt');
+  room.join('a', 'Player 1');
+  room.join('b', 'Player 1');
+  expect(room.snapshot(null).names).toEqual(['Player 1', 'Player 2']);
+  room.join('b', 'Player 1'); // rejoining keeps it distinct
+  expect(room.snapshot(null).names).toEqual(['Player 1', 'Player 2']);
+  expect(distinctName('ada', 'Ada', 1)).toBe('ada 2');
+  expect(distinctName('Player 2', 'Player 2', 1)).toBe('Player 2 2');
+  expect(distinctName('Bo', 'Ada', 1)).toBe('Bo');
+});
 
 describe('Room', () => {
   it.each(playableIds)('plays a whole match of %s', (id) => {
