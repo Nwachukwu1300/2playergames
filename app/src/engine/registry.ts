@@ -3,6 +3,8 @@ import { battleship } from './games/battleship';
 import { checkers } from './games/checkers';
 import { chess } from './games/chess';
 import { FIRST_TO } from './match';
+import { pong } from './games/pong';
+import { isRealtime, RealtimeGame } from './realtime';
 import { connect4 } from './games/connect4';
 import { dotsAndBoxes } from './games/dotsAndBoxes';
 import { rockPaperScissors } from './games/rockPaperScissors';
@@ -19,10 +21,11 @@ export const playable = {
   ship: { game: battleship, rules: 'Hide your fleet, then take turns firing. Sink every ship to win.', firstTo: 1, faceToFace: false },
   checkers: { game: checkers, rules: 'Move diagonally forward. Jump to capture, and you must when you can. Reach the far side to crown a king.', firstTo: 1 },
   territory: { game: territory, rules: 'Place tiles. Surround a rival group to flip it. Most tiles after 20 each wins.' },
+  pong: { game: pong, rules: 'Slide your paddle to bounce the ball back. First to 7 points wins.', firstTo: 1 },
 } satisfies Record<string, Entry>;
 
 type Entry = {
-  game: Game<any, any, any>;
+  game: Game<any, any, any> | RealtimeGame<any, any, any>;
   rules: string;
   /** Round wins that take the match; long games are one game a match. Default FIRST_TO. */
   firstTo?: number;
@@ -35,3 +38,5 @@ export const playableIds = Object.keys(playable) as PlayableId[];
 const entry = (id: PlayableId): Entry => playable[id];
 export const firstToOf = (id: PlayableId) => entry(id).firstTo ?? FIRST_TO;
 export const faceToFaceOk = (id: PlayableId) => entry(id).faceToFace !== false;
+/** Real-time games need both players on the screen at once, so a shared phone can't pass and play. */
+export const passOk = (id: PlayableId) => !isRealtime(entry(id).game);

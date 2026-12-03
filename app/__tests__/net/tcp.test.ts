@@ -1,5 +1,6 @@
 /** @jest-environment node */
 // Real TCP sockets on this machine: the app's transport code, with Node's `net` standing in for react-native-tcp-socket.
+import { PongState } from '../../src/engine/games/pong';
 import { Client } from '../../src/net/client';
 import { Referee } from '../../src/net/referee';
 import { Room } from '../../src/net/room';
@@ -55,5 +56,22 @@ it('two phones finish a Tic Tac Toe round over TCP, surviving a dropped socket',
 
   a.close();
   b.close();
+  server.close();
+});
+
+it('Pong frames and inputs flow over TCP, with the host phone as referee', async () => {
+  const PORT = 47998;
+  const referee = new Referee(Room.create('pong'), 'PONG42');
+  const server = await hostTcp(referee, PORT);
+  const dial = dialTcp('127.0.0.1', PORT);
+  const a = new Client(dial, { room: 'PONG42', token: 'tok-a', name: 'Ada' });
+  const b = new Client(dial, { room: 'PONG42', token: 'tok-b', name: 'Bo' });
+  await until(() => (b.rt?.tick ?? 0) > 0 && a.rt !== null, 5000); // ticking starts a second after both are in
+  const seat = a.rt!.seat;
+  a.input(1, a.rt!.tick + 3, [100]);
+  await until(() => (b.rt!.state as PongState).paddles[seat] === 100, 3000);
+  a.close();
+  b.close();
+  referee.close();
   server.close();
 });

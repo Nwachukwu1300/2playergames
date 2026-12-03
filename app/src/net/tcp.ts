@@ -9,6 +9,7 @@ export const PORT = 47231;
 
 type Sock = {
   setEncoding(e: 'utf8'): unknown;
+  setNoDelay(on: boolean): unknown;
   on(event: string, cb: (...args: any[]) => void): unknown;
   write(s: string): unknown;
   destroy(): unknown;
@@ -22,6 +23,7 @@ export function hostTcp(referee: Referee, port = PORT): Promise<{ close: () => v
     const s = raw as unknown as Sock;
     socks.add(s);
     s.setEncoding('utf8');
+    s.setNoDelay(true); // real-time frames are small: don't let TCP hold them back to batch them
     const side = referee.connect({ send: (t) => s.write(t + '\n'), close: () => s.destroy() }, s.remoteAddress ?? 'unknown');
     let done = false;
     const end = () => {
@@ -51,6 +53,7 @@ export function dialTcp(host: string, port = PORT): Dial {
   return ({ onOpen, onMessage, onClose }) => {
     const s = TcpSocket.createConnection({ host, port }, onOpen) as unknown as Sock;
     s.setEncoding('utf8');
+    s.setNoDelay(true);
     let done = false;
     const end = () => {
       if (done) return;

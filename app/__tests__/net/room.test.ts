@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { Game } from '../../src/engine/core';
 import { matchWinner, playerInSeat, recordRound } from '../../src/engine/match';
+import { isRealtime } from '../../src/engine/realtime';
 import { firstToOf, playable, playableIds } from '../../src/engine/registry';
 import { BattleshipView, ShipPlacement } from '../../src/engine/games/battleship';
 import { Client, inProcess } from '../../src/net/client';
@@ -8,6 +9,9 @@ import { encode, lineReader, MAX_MESSAGE, parseClient } from '../../src/net/prot
 import { cleanCode, hostFromCode, KEY_LENGTH, makeCode, qrValue, readCode, readQr, toHex } from '../../src/net/code';
 import { FREE_MISSES, Referee, TYPED_BUDGET } from '../../src/net/referee';
 import { distinctName, Room } from '../../src/net/room';
+
+/** Turn-based games; real-time ones have their own tests. */
+const turnIds = playableIds.filter((id) => !isRealtime(playable[id].game));
 
 /** A room with both players in. */
 function fullRoom(id: (typeof playableIds)[number]) {
@@ -53,7 +57,7 @@ test('two players never share a name', () => {
 });
 
 describe('Room', () => {
-  it.each(playableIds)('plays a whole match of %s', (id) => {
+  it.each(turnIds)('plays a whole match of %s', (id) => {
     const room = fullRoom(id);
     expect(playMatch(room)).toBeGreaterThanOrEqual(firstToOf(id));
     // After the match is won, next starts a fresh one.

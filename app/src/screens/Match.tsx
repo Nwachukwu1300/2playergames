@@ -11,6 +11,7 @@ import { C4Board } from '../boards/C4Board';
 import { CheckersBoard } from '../boards/CheckersBoard';
 import { ChessBoard } from '../boards/ChessBoard';
 import { DotsBoard } from '../boards/DotsBoard';
+import { PongBoard } from '../boards/PongBoard';
 import { TerritoryBoard } from '../boards/TerritoryBoard';
 import { RpsPad } from '../boards/RpsPad';
 import { TttBoard } from '../boards/TttBoard';
@@ -32,6 +33,7 @@ const boards: Record<PlayableId, ComponentType<BoardProps<any>>> = {
   chess: ChessBoard,
   ship: BattleshipBoard,
   rps: RpsPad,
+  pong: PongBoard,
 };
 
 /** How long a dropped rival gets before we call the connection lost (matches the joiner's own give-up time). */
@@ -59,7 +61,7 @@ export function Match({
   const { match, state, outcome, names } = snap;
   const Board = boards[snap.game];
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const faceToFace = me === null && seating === 'face';
   const [started] = useState(Date.now);
 
@@ -99,6 +101,7 @@ export function Match({
   const status = (p: Player): string => {
     if (outcome.status === 'draw') return 'Draw!';
     if (outcome.status === 'win') return playerInSeat(match, outcome.winner) === p ? 'Round won!' : 'Round lost';
+    if (session.rt) return 'Playing';
     const toMove = outcome.toMove.includes(seatOfPlayer(match, p));
     if (me !== null && p !== me) return toMove ? 'Thinking…' : 'Waiting…';
     return toMove ? 'Your turn!' : 'Waiting…';
@@ -126,7 +129,8 @@ export function Match({
           ? 'One game decides it'
           : `Round ${match.round} · first to ${firstTo}`;
 
-  const boardSize = Math.min(width - 40, 360);
+  // A real-time field is about 1.45 times taller than wide; leave room for the strips, banner and button on short phones.
+  const boardSize = Math.min(width - 40, 360, session.rt ? (height - insets.top - insets.bottom - 330) / 1.45 : Infinity);
 
   return (
     <View style={{ flex: 1 }}>
@@ -163,7 +167,7 @@ export function Match({
             </View>
           )}
 
-          <Board key={`${match.round}`} state={state} outcome={outcome} me={me} playerOf={playerOf} onMove={onMove} size={boardSize} names={names} faceToFace={faceToFace} />
+          <Board key={`${match.round}`} state={state} outcome={outcome} me={me} playerOf={playerOf} onMove={onMove} size={boardSize} names={names} faceToFace={faceToFace} rt={session.rt} />
 
           <View style={{ height: 62, width: boardSize, justifyContent: 'center' }}>
             {roundOver && <Button label={champ ? 'See who won!' : 'Next round'} variant={champ ? 'sunny' : 'plain'} onPress={next} />}
@@ -178,7 +182,7 @@ export function Match({
 
 /** A player's name, round-win pips and turn status. Face to face, Player 2's strip is upside down. */
 function Strip({ player, name, wins, firstTo, status, flipped }: { player: Player; name: string; wins: number; firstTo: number; status: string; flipped: boolean }) {
-  const active = status === 'Your turn!';
+  const active = status === 'Your turn!' || status === 'Playing';
   return (
     <View
       accessible

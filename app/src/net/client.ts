@@ -1,6 +1,6 @@
 // A phone's side of a match: talks to the referee, reconnects after drops, resends the move it is unsure about.
 import { encode, Hello, Link, parseServer } from './protocol';
-import { Snapshot } from './room';
+import { RtFrame, Snapshot } from './room';
 
 /** Opens one connection. Must call onClose exactly once, whether the connection fails or drops later. */
 export type Dial = (h: { onOpen: () => void; onMessage: (text: string) => void; onClose: () => void }) => Link;
@@ -12,6 +12,11 @@ export class Client {
   status: ClientStatus = 'connecting';
   /** Why the referee turned us away ('full', 'wrong-room', 'slow-down', 'typed-off'), or why the last move was refused. */
   error: string | null = null;
+  /**
+   * The newest real-time frame. Boards read it every animation frame; it doesn't call the listener,
+   * which would re-render the whole match screen 20 times a second.
+   */
+  rt: RtFrame | null = null;
 
   private link: Link | null = null;
   private pending: { id: string; move: unknown } | null = null;
@@ -42,6 +47,11 @@ export class Client {
   move(move: unknown) {
     this.pending = { id: `${this.tag}-${++this.n}`, move };
     this.link?.send(encode({ t: 'move', ...this.pending }));
+  }
+
+  /** Real-time inputs. Not resent after a drop: the next message carries the current ones. */
+  input(round: number, tick: number, i: unknown[]) {
+    this.link?.send(encode({ t: 'in', round, tick, i }));
   }
 
   next() {
@@ -75,8 +85,14 @@ export class Client {
   private receive(text: string) {
     const m = parseServer(text);
     if (!m) return;
+    if (m.t === 'rt') {
+      // Only this round's frames, newest first: late ones from the network are ignored.
+      if (m.round === this.snap?.match.round && (!this.rt || m.round !== this.rt.round || m.tick >= this.rt.tick)) this.rt = m;
+      return;
+    }
     if (m.t === 'snap') {
       this.snap = m.snap;
+      if (this.rt && this.rt.round !== m.snap.match.round) this.rt = null;
       this.status = 'connected';
       if (this.giveUp) clearTimeout(this.giveUp);
       this.giveUp = null;

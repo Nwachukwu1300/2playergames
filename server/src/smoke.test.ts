@@ -37,7 +37,7 @@ const newRoom = async (game: string) => {
 
 test('health check and bad requests', async () => {
   assert.equal((await fetch(`${base}/health`)).status, 200);
-  assert.equal((await newRoom('pong')).status, 400); // not a playable game yet
+  assert.equal((await newRoom('bomb')).status, 400); // not a playable game yet
   assert.equal((await fetch(`${base}/rooms`, { method: 'POST', body: 'not json' })).status, 400);
   assert.equal((await fetch(`${base}/nope`)).status, 404);
 });
@@ -91,4 +91,16 @@ test('chess is bundled: moves are checked by chess.js on the server', async () =
   host.move({ from: 'e2', to: 'e4' });
   await until('guest sees e4', () => guest.snap?.moves === 1);
   assert.match((guest.snap?.state as { fen: string }).fen, /4P3/);
+});
+
+test('pong runs on the server: frames flow and a paddle input lands where the server put it', async () => {
+  const { body: room } = await newRoom('pong');
+  const host = player(room.key, 'pong-host', 'Ada');
+  const guest = player(room.code, 'pong-guest', 'Bo');
+  await until('ticking', () => (guest.rt?.tick ?? 0) > 0 && host.rt !== null); // a second after both are in
+  const seat = host.rt!.seat;
+  host.input(1, host.rt!.tick + 3, [120]);
+  await until('guest sees the host paddle move', () => (guest.rt!.state as { paddles: Record<number, number> }).paddles[seat] === 120);
+  host.close();
+  guest.close();
 });
