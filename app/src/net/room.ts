@@ -39,6 +39,11 @@ type RtData = {
 
 /** Inputs more than this many ticks ahead of the referee are dropped, so nobody can fill its memory. */
 export const MAX_AHEAD = 120;
+/**
+ * The most lag (ticks, a 500 ms round trip) a phone is believed to have. A phone can make its lag look bigger by
+ * reporting old frames, and games trust lag to bound claims (Reaction Duel), so this caps what faking it gains.
+ */
+export const MAX_LAG = 30;
 
 /** What a real-time phone gets 20 times a second. `held` is each seat's input now (null for games that don't predict). */
 export type RtFrame = { round: number; tick: number; seat: Seat; state: unknown; held: Record<Seat, unknown> | null; slack: number | null; stamp: number; wait: boolean };
@@ -151,7 +156,7 @@ export class Room {
     const g = this.realtime;
     if (!rt || !g || round !== d.match.round || !d.players[player - 1] || tick > rt.tick + MAX_AHEAD) return;
     const p = player - 1;
-    if (seen !== undefined && seen >= 0 && seen <= rt.tick) rt.lag[p] = Math.max(rt.tick - seen, rt.lag[p] - 0.05);
+    if (seen !== undefined && seen >= 0 && seen <= rt.tick) rt.lag[p] = Math.min(MAX_LAG, Math.max(rt.tick - seen, rt.lag[p] - 0.05));
     list.forEach((x, k) => {
       const t = tick - list.length + 1 + k;
       if (t in rt.queue[p] || t <= rt.heldAt[p]) return;

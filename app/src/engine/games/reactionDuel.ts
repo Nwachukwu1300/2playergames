@@ -81,10 +81,12 @@ export const reactionDuel: RealtimeGame<DuelState, DuelInput, DuelView> = {
    * The referee's own clock check on a claimed time. Go reached this phone no sooner than `lag` ticks ago (its recent
    * round trip), so a tap can't have come sooner after it than the time since Go minus that. A claim faster than that
    * is lifted to it: a modified app can't shave off more than its own lag, and an honest phone in a lag spike gets a
-   * slightly slower time instead of losing.
+   * slightly slower time instead of losing. A tap that arrives before the referee has sent GO is a false start
+   * whatever tick it is for: no honest phone can send one, and one aimed past GO would otherwise skip this check.
    */
   received(s, _seat, i, lag) {
-    if (!isTap(i) || s.phase !== 'go') return i;
+    if (!isTap(i)) return i;
+    if (s.phase !== 'go') return 'early';
     const since = ((s.tick - s.goAt - lag) * 1000) / HZ - CLOCK_SLACK_MS;
     return { tap: Math.max(i.tap, Math.round(since)) };
   },

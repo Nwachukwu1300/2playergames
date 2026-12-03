@@ -247,6 +247,10 @@ describe('Reaction Duel', () => {
     // The same claim from a phone 20 ticks behind is believable.
     expect(duel.received!(s, 1, { tap: 150 }, 20)).toEqual({ tap: 150 });
     expect(duel.received!(s, 1, 'early', 0)).toBe('early');
+    // A tap that reaches the referee before it has sent GO can't be honest, whatever tick it is meant for.
+    const wait = duel.step(duel.setup(5), { 1: 'ready', 2: 'ready' });
+    expect(duel.received!(wait, 1, { tap: 101 }, 0)).toBe('early');
+    expect(duel.received!(wait, 1, 'ready', 0)).toBe('ready');
   });
 
   test('junk inputs are refused, and states survive a JSON round trip', () => {

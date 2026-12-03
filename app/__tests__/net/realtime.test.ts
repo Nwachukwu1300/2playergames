@@ -10,7 +10,7 @@ import { Client, Dial, inProcess } from '../../src/net/client';
 import { Predictor } from '../../src/net/predict';
 import { Link } from '../../src/net/protocol';
 import { Referee, RESUME_MS } from '../../src/net/referee';
-import { Room } from '../../src/net/room';
+import { MAX_LAG, Room } from '../../src/net/room';
 
 // Real microtasks, so the in-process links open; everything timed runs on the fake clock.
 beforeEach(() => jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] }));
@@ -380,7 +380,29 @@ describe('Room real-time inputs', () => {
     // The tick the phone had last seen measures its lag.
     r.input(1, 1, 9, [620], 2);
     expect(rt.lag[0]).toBe(5);
+    // A phone claiming to have seen nothing for ages can't make its lag look bigger than the cap.
+    for (let i = 0; i < 200; i++) r.step();
+    r.input(1, 1, rt.tick + 1, [630], 0);
+    expect(rt.lag[0]).toBe(MAX_LAG);
     expect(r.move(1, 'x', 3)).toBe('illegal-move');
+  });
+
+  it('Reaction Duel: a tap sent during the wait, aimed at a tick after GO, is a false start', () => {
+    const r = Room.create('react', () => 0.5);
+    r.join('a', 'A');
+    r.join('b', 'B');
+    const rt = r.data.rt!;
+    for (const p of [1, 2] as const) r.input(p, 1, rt.tick, ['ready']);
+    r.step();
+    expect((r.data.state as DuelState).phase).toBe('wait');
+    // A modified app can't know when GO comes, but it can aim far enough ahead (the wait is at most 4.5 s). Here it
+    // lands 5 ticks after GO, sent while the referee is still waiting, with a fake 101 ms.
+    const goAt = (r.data.state as DuelState).goAt;
+    while (rt.tick < goAt - 10) r.step();
+    r.input(1, 1, goAt + 5, [{ tap: 101 }]);
+    for (let i = 0; i < 400 && reactionDuel.outcome(r.data.state as DuelState).status === 'playing'; i++) r.step();
+    expect((r.data.state as DuelState).result[1]).toBe('early');
+    expect(reactionDuel.outcome(r.data.state as DuelState)).toEqual({ status: 'win', winner: 2 });
   });
 
   it('survives a save and restore as plain JSON mid-game (what the online server does)', () => {
