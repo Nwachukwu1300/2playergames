@@ -105,6 +105,6 @@ export function addressGroup(ip: string): string {
   const [left, right = ''] = ip.toLowerCase().split('::');
   const head = left ? left.split(':') : [];
   const tail = right ? right.split(':') : [];
-  const full = ip.includes('::') ? [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail] : head;
+  const full = ip.includes('::') ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
   return full.slice(0, 4).map((h) => h.replace(/^0+(?=.)/, '')).join(':') + '::/64';
 }

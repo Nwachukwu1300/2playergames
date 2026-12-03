@@ -7,6 +7,9 @@ services:
     buildCommand: cd server && npm ci && npm run build
     startCommand: node server/dist/main.js
     healthCheckPath: /health
+    envVars:
+      - key: TRUST_PROXY
+        value: "1"
     buildFilter:
       paths:
         - server/**

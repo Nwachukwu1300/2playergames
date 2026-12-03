@@ -110,6 +110,7 @@ test('one IPv6 connection counts as one caller, so switching addresses inside it
   expect(addressGroup('2001:db8::1')).toBe('2001:db8:0:0::/64');
   expect(addressGroup('::ffff:10.0.0.7')).toBe('10.0.0.7');
   expect(addressGroup('10.0.0.7')).toBe('10.0.0.7');
+  expect(() => addressGroup('1:2:3:4:5:6:7::8:9')).not.toThrow(); // malformed input must never crash the server
 
   const hub = new Hub(bytes, () => 0);
   for (let i = 0; i < CREATES_PER_WINDOW; i++) expect(hub.create('ttt', `2001:db8:aa:1::${i.toString(16)}`)).not.toBeNull();

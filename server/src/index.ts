@@ -1,6 +1,7 @@
 // The online game server: makes rooms, serves invite links, and runs each match through the app's own referee.
 import { randomBytes } from 'node:crypto';
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
+import { isIP } from 'node:net';
 import { WebSocket, WebSocketServer } from 'ws';
 import { PlayableId, playableIds } from '../../app/src/engine/registry';
 import { ONLINE_CODE_LENGTH, SCHEME } from '../../app/src/net/code';
@@ -11,9 +12,14 @@ const PING_MS = 30_000;
 const SWEEP_MS = 60_000;
 const INVITE = new RegExp(`^/j/([A-Z0-9]{${ONLINE_CODE_LENGTH}})$`);
 
-// shortcut: trusts the last X-Forwarded-For entry, the one Render's proxy adds (a phone can only fake earlier ones).
+// shortcut: with TRUST_PROXY set (render.yaml), trusts the last X-Forwarded-For entry, the one Render's proxy adds
+// (a phone can only fake earlier ones). Without it anyone could send the header, so only the socket counts.
 // If logs show every player with the same address, Render put another proxy in front: switch to its client IP header.
-const addressOf = (req: IncomingMessage) => req.headers['x-forwarded-for']?.toString().split(',').pop()?.trim() || req.socket.remoteAddress || 'unknown';
+function addressOf(req: IncomingMessage): string {
+  const forwarded = process.env.TRUST_PROXY ? req.headers['x-forwarded-for']?.toString().split(',').pop()?.trim() : undefined;
+  const ip = forwarded || req.socket.remoteAddress || '';
+  return isIP(ip) ? ip : 'unknown';
+}
 
 function send(res: ServerResponse, status: number, body: string, type = 'application/json') {
   // Any origin may call: there are no cookies or logins to steal, and the web build runs on another origin.
