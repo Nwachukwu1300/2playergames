@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { Client, inProcess } from '../../src/net/client';
 import { inviteCode, ONLINE_CODE_LENGTH } from '../../src/net/code';
-import { CREATES_PER_WINDOW, Hub, IDLE_MS } from '../../src/net/hub';
+import { addressGroup, CREATES_PER_WINDOW, Hub, IDLE_MS } from '../../src/net/hub';
 import { FREE_MISSES } from '../../src/net/referee';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -102,4 +102,17 @@ test('reads the code from an invite link', () => {
   expect(inviteCode(' twoplayergames://online/k7qz2x ')).toBe('K7QZ2X');
   expect(inviteCode('K7QZ2X')).toBeNull();
   expect(inviteCode('https://evil.example/j/K7QZ2X/extra')).toBeNull();
+});
+
+test('one IPv6 connection counts as one caller, so switching addresses inside it does not reset the slowdown', () => {
+  expect(addressGroup('2001:db8:aa:1::5')).toBe('2001:db8:aa:1::/64');
+  expect(addressGroup('2001:0db8:00aa:0001:ffff:1:2:3')).toBe('2001:db8:aa:1::/64');
+  expect(addressGroup('2001:db8::1')).toBe('2001:db8:0:0::/64');
+  expect(addressGroup('::ffff:10.0.0.7')).toBe('10.0.0.7');
+  expect(addressGroup('10.0.0.7')).toBe('10.0.0.7');
+
+  const hub = new Hub(bytes, () => 0);
+  for (let i = 0; i < CREATES_PER_WINDOW; i++) expect(hub.create('ttt', `2001:db8:aa:1::${i.toString(16)}`)).not.toBeNull();
+  expect(hub.create('ttt', '2001:db8:aa:1:9999::1')).toBeNull();
+  expect(hub.create('ttt', '2001:db8:aa:2::1')).not.toBeNull();
 });

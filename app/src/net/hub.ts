@@ -30,7 +30,8 @@ export class Hub {
   }
 
   /** The host joins with `key`, the friend types `code`. null when `from` made too many rooms lately or the server is full. */
-  create(game: PlayableId, from: string): { key: string; code: string } | null {
+  create(game: PlayableId, address: string): { key: string; code: string } | null {
+    const from = addressGroup(address);
     const t = this.now();
     const recent = (this.creates.get(from) ?? []).filter((x) => t - x < CREATE_WINDOW_MS);
     if (recent.length >= CREATES_PER_WINDOW || this.byKey.size >= MAX_ROOMS) return null;
@@ -48,7 +49,8 @@ export class Hub {
   }
 
   /** Call for each new connection, like Referee.connect. `from` is the remote address. */
-  connect(link: Link, from: string): { receive: (text: string) => void; closed: () => void } {
+  connect(link: Link, address: string): { receive: (text: string) => void; closed: () => void } {
+    const from = addressGroup(address);
     let entry: Entry | null = null;
     let side: ReturnType<Referee['connect']> | null = null;
     const fail = (code: string) => {
@@ -93,4 +95,16 @@ export class Hub {
     for (const [from, ts] of this.creates) if (ts.every((x) => t - x >= CREATE_WINDOW_MS)) this.creates.delete(from);
     this.backoff.forget(t);
   }
+}
+
+/** Limits count per caller. One IPv6 connection owns a whole /64, so every address in it counts as one caller. */
+export function addressGroup(ip: string): string {
+  const v4 = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (v4) return v4[1];
+  if (!ip.includes(':')) return ip;
+  const [left, right = ''] = ip.toLowerCase().split('::');
+  const head = left ? left.split(':') : [];
+  const tail = right ? right.split(':') : [];
+  const full = ip.includes('::') ? [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail] : head;
+  return full.slice(0, 4).map((h) => h.replace(/^0+(?=.)/, '')).join(':') + '::/64';
 }
