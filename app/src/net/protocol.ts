@@ -1,10 +1,14 @@
 // Messages between a phone and the referee (host phone or online server). JSON text; TCP adds a newline after each.
 import { playable } from '../engine/registry';
-import { Snapshot } from './room';
+import { RtFrame, Snapshot } from './room';
 
 export type Hello = { t: 'hello'; room: string; token: string; name: string };
-export type ClientMsg = Hello | { t: 'move'; id: string; move: unknown } | { t: 'next'; round: number };
-export type ServerMsg = { t: 'snap'; snap: Snapshot } | { t: 'error'; code: string; id?: string };
+/** `in` carries real-time inputs: `i[k]` is for tick `tick - i.length + 1 + k`. */
+export type ClientMsg = Hello | { t: 'move'; id: string; move: unknown } | { t: 'next'; round: number } | { t: 'in'; round: number; tick: number; i: unknown[]; seen?: number };
+export type ServerMsg = { t: 'snap'; snap: Snapshot } | { t: 'error'; code: string; id?: string } | ({ t: 'rt' } & RtFrame);
+
+/** Most inputs one `in` message may carry. */
+export const MAX_INPUTS = 8;
 
 /** Longest message we accept. A whole Dots and Boxes snapshot is about 1 KB. */
 export const MAX_MESSAGE = 64 * 1024;
@@ -31,6 +35,9 @@ export function parseClient(text: string): ClientMsg | null {
   }
   if (m?.t === 'move' && str(m.id, 64) && 'move' in m) return { t: 'move', id: m.id, move: m.move };
   if (m?.t === 'next' && Number.isInteger(m.round)) return { t: 'next', round: m.round };
+  if (m?.t === 'in' && Number.isInteger(m.round) && Number.isInteger(m.tick) && Array.isArray(m.i) && m.i.length > 0 && m.i.length <= MAX_INPUTS && (m.seen === undefined || Number.isInteger(m.seen))) {
+    return { t: 'in', round: m.round, tick: m.tick, i: m.i, seen: m.seen };
+  }
   return null;
 }
 
@@ -40,6 +47,8 @@ export function parseServer(text: string): ServerMsg | null {
   const s = m?.snap;
   if (m?.t === 'snap' && s && s.game in playable && s.match && s.outcome && Array.isArray(s.names) && Array.isArray(s.away)) return m;
   if (m?.t === 'error' && typeof m.code === 'string') return m;
+  const obj = (x: unknown) => !!x && typeof x === 'object';
+  if (m?.t === 'rt' && Number.isInteger(m.round) && Number.isInteger(m.tick) && (m.seat === 1 || m.seat === 2) && obj(m.state) && (m.held === null || obj(m.held)) && (m.slack === null || Number.isInteger(m.slack)) && Number.isInteger(m.stamp) && typeof m.wait === 'boolean') return m;
   return null;
 }
 

@@ -56,7 +56,7 @@ export function Result({ record, history, onRematch, onHome }: { record: MatchRe
 
         <View style={{ gap: 14 }}>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            {stat(String(record.moves), 'MOVES')}
+            {record.moves > 0 && stat(String(record.moves), 'MOVES')}
             {stat(clock(record.ms), 'TIME')}
             {stat(String(streak), 'WIN STREAK', true)}
           </View>

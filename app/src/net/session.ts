@@ -2,9 +2,11 @@
 import { useEffect, useReducer, useState } from 'react';
 import { Seat } from '../engine/core';
 import { playerInSeat } from '../engine/match';
-import { PlayableId } from '../engine/registry';
+import { isRealtime } from '../engine/realtime';
+import { playable, PlayableId } from '../engine/registry';
 import type { ClientStatus } from './client';
 import type { Net } from './local';
+import { LocalPlay, Predictor, RtPlay } from './predict';
 import { Room, Snapshot } from './room';
 
 export type Session = {
@@ -15,6 +17,8 @@ export type Session = {
   status: ClientStatus | null;
   move: (seat: Seat, move: unknown) => void;
   next: () => void;
+  /** Real-time games: what the board draws each frame and where its touches go. */
+  rt?: RtPlay;
 };
 
 /** Same device when `net` is missing. `net` must not change for the life of the screen. */
@@ -27,6 +31,12 @@ export function useSession(id: PlayableId, names: [string, string], net?: Net): 
     r.join('player-1', names[0]);
     r.join('player-2', names[1]);
     return r;
+  });
+  // The joiner plays the host's game, which the first snapshot names.
+  const [rt] = useState(() => {
+    const g = playable[net ? net.client.snap!.game : id].game;
+    if (!isRealtime(g)) return undefined;
+    return net ? new Predictor(g, net.client) : new LocalPlay(room!, bump);
   });
 
   useEffect(() => {
@@ -41,6 +51,7 @@ export function useSession(id: PlayableId, names: [string, string], net?: Net): 
       snap: room.snapshot(null),
       me: null,
       status: null,
+      rt,
       move: (seat, move) => {
         if (room.move(playerInSeat(room.data.match, seat), String(room.data.moves), move) === null) bump();
       },
@@ -53,5 +64,5 @@ export function useSession(id: PlayableId, names: [string, string], net?: Net): 
   const c = net!.client;
   // The lobby only opens the match once the first snapshot is in.
   const snap = c.snap!;
-  return { snap, me: snap.you, status: c.status, move: (_seat, move) => c.move(move), next: () => c.next() };
+  return { snap, me: snap.you, status: c.status, rt, move: (_seat, move) => c.move(move), next: () => c.next() };
 }
