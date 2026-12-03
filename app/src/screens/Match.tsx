@@ -7,6 +7,7 @@ import { Avatar } from '../components/RivalryCard';
 import { ConnectionPill } from '../components/ConnectionPill';
 import { BoardProps } from '../boards/shared';
 import { C4Board } from '../boards/C4Board';
+import { CheckersBoard } from '../boards/CheckersBoard';
 import { DotsBoard } from '../boards/DotsBoard';
 import { TerritoryBoard } from '../boards/TerritoryBoard';
 import { RpsPad } from '../boards/RpsPad';
@@ -25,6 +26,7 @@ const boards: Record<PlayableId, ComponentType<BoardProps<any>>> = {
   c4: C4Board,
   dots: DotsBoard,
   territory: TerritoryBoard,
+  checkers: CheckersBoard,
   rps: RpsPad,
 };
 

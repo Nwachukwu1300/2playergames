@@ -1,4 +1,5 @@
 import { Game } from './core';
+import { checkers } from './games/checkers';
 import { FIRST_TO } from './match';
 import { connect4 } from './games/connect4';
 import { dotsAndBoxes } from './games/dotsAndBoxes';
@@ -12,6 +13,7 @@ export const playable = {
   ttt: { game: ticTacToe, rules: 'Three in a row, across, down or diagonal.' },
   dots: { game: dotsAndBoxes, rules: 'Draw lines. Close a box to score and go again.' },
   rps: { game: rockPaperScissors, rules: 'Pick in secret. Rock, paper or scissors.' },
+  checkers: { game: checkers, rules: 'Move diagonally forward. Jump to capture, and you must when you can. Reach the far side to crown a king.', firstTo: 1 },
   territory: { game: territory, rules: 'Place tiles. Surround a rival group to flip it. Most tiles after 20 each wins.' },
 } satisfies Record<string, Entry>;
 

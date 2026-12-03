@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import { Game, load, Outcome, play, save, Seat } from '../../src/engine/core';
+import { checkers as ck, CheckersState, Piece, QUIET_LIMIT } from '../../src/engine/games/checkers';
 import { COLS, connect4 as c4, ROWS, winningLine } from '../../src/engine/games/connect4';
 import { boxEdges, dotsAndBoxes as dots, EDGES, scores } from '../../src/engine/games/dotsAndBoxes';
 import { PICKS, rockPaperScissors as rps } from '../../src/engine/games/rockPaperScissors';
@@ -233,6 +234,73 @@ describe('Territory Wars', () => {
     if (!r.ok) throw new Error(r.error);
     expect(play(tw, r.state, 2, 24)).toEqual({ ok: false, error: 'illegal-move' });
     expect(tw.isState({ board: Array(49).fill(3), placed: 0, turn: 1 })).toBe(false);
+  });
+});
+
+describe('Checkers', () => {
+  /** A board from { square: piece } (1, 2 men; 3, 4 kings), with `turn` to move. Squares are dark ones, top row first. */
+  const board = (cells: Record<number, Piece>, turn: Seat = 1): CheckersState => ({
+    board: Array.from({ length: 32 }, (_, i) => cells[i] ?? 0),
+    turn,
+    chain: null,
+    quiet: 0,
+  });
+
+  test('starts with 12 each and seat 1 has 7 opening moves', () => {
+    const s = ck.setup();
+    expect(s.board.filter((p) => p === 1)).toHaveLength(12);
+    expect(s.board.filter((p) => p === 2)).toHaveLength(12);
+    expect(ck.moves(s, 1)).toHaveLength(7);
+    expect(ck.moves(s, 2)).toEqual([]);
+  });
+
+  test('capturing is compulsory', () => {
+    // Seat 1 man on 21 can jump 17 to land on 14; the man on 23 could step, but must not.
+    expect(ck.moves(board({ 21: 1, 17: 2, 23: 1 }), 1)).toEqual([{ from: 21, to: 14 }]);
+  });
+
+  test('a jump that can continue keeps the turn, with that piece only', () => {
+    const r = play(ck, board({ 21: 1, 17: 2, 9: 2, 23: 1 }), 1, { from: 21, to: 14 });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state).toMatchObject({ turn: 1, chain: 14 });
+    expect(ck.moves(r.state, 1)).toEqual([{ from: 14, to: 5 }]);
+    const r2 = play(ck, r.state, 1, { from: 14, to: 5 });
+    if (!r2.ok) throw new Error(r2.error);
+    expect(r2.state).toMatchObject({ turn: 2, chain: null });
+    expect(r2.state.board.filter((p) => p === 2)).toHaveLength(0);
+  });
+
+  test('being crowned ends the move even if the new king could jump again', () => {
+    const r = play(ck, board({ 8: 1, 5: 2, 6: 2, 31: 2 }), 1, { from: 8, to: 1 });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.board[1]).toBe(3);
+    expect(r.state).toMatchObject({ turn: 2, chain: null });
+  });
+
+  test('men cannot capture backwards, kings can', () => {
+    // Seat 1 man on 13 with a rival behind it on 17 and an empty landing on 22.
+    expect(ck.moves(board({ 13: 1, 17: 2 }), 1)).toEqual([
+      { from: 13, to: 8 },
+      { from: 13, to: 9 },
+    ]);
+    expect(ck.moves(board({ 13: 3, 17: 2 }), 1)).toEqual([{ from: 13, to: 22 }]);
+  });
+
+  test('no pieces or no moves loses; 40 quiet moves each is a draw', () => {
+    expect(ck.outcome(board({ 20: 1 }, 2))).toEqual({ status: 'win', winner: 1 });
+    // Seat 2 man on 28 (bottom row) can't move forward any further.
+    expect(ck.outcome(board({ 28: 2, 0: 1 }, 2))).toEqual({ status: 'win', winner: 1 });
+    expect(ck.outcome({ ...board({ 20: 3, 0: 4 }), quiet: QUIET_LIMIT })).toEqual({ status: 'draw' });
+  });
+
+  test('random games always finish and survive save and load', () => {
+    const ends = randomGames(ck, 20);
+    expect(ends.every((o) => o.status !== 'playing')).toBe(true);
+  });
+
+  test('rejects illegal moves and bad saves', () => {
+    expect(play(ck, ck.setup(), 1, { from: 21, to: 13 })).toEqual({ ok: false, error: 'illegal-move' });
+    expect(ck.isState({ ...ck.setup(), chain: 3 })).toBe(false);
   });
 });
 
