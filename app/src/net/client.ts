@@ -49,9 +49,9 @@ export class Client {
     this.link?.send(encode({ t: 'move', ...this.pending }));
   }
 
-  /** Real-time inputs. Not resent after a drop: the next message carries the current ones. */
-  input(round: number, tick: number, i: unknown[]) {
-    this.link?.send(encode({ t: 'in', round, tick, i }));
+  /** Real-time inputs. Not resent after a drop: the next message carries the current ones. `seen`: the newest frame tick here. */
+  input(round: number, tick: number, i: unknown[], seen?: number) {
+    this.link?.send(encode({ t: 'in', round, tick, i, seen }));
   }
 
   next() {

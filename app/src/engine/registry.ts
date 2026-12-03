@@ -5,6 +5,7 @@ import { chess } from './games/chess';
 import { FIRST_TO } from './match';
 import { airHockey } from './games/airHockey';
 import { pong } from './games/pong';
+import { reactionDuel } from './games/reactionDuel';
 import { isRealtime, RealtimeGame } from './realtime';
 import { connect4 } from './games/connect4';
 import { dotsAndBoxes } from './games/dotsAndBoxes';
@@ -24,6 +25,7 @@ export const playable = {
   territory: { game: territory, rules: 'Place tiles. Surround a rival group to flip it. Most tiles after 20 each wins.' },
   pong: { game: pong, rules: 'Slide your paddle to bounce the ball back. First to 7 points wins.', firstTo: 1 },
   hockey: { game: airHockey, rules: 'Drag your mallet to hit the puck into the far goal. First to 7 goals wins.', firstTo: 1 },
+  react: { game: reactionDuel, rules: 'Tap Ready, wait for GO, then tap faster than your rival. Tap too soon and you lose the round. First to 5.', firstTo: 5 },
 } satisfies Record<string, Entry>;
 
 type Entry = {

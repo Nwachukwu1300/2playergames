@@ -2,6 +2,7 @@
 import { Seat } from '../../src/engine/core';
 import { airHockey, GOAL_W, GOALS, half, HockeyState, MALLET_R, PUCK_R } from '../../src/engine/games/airHockey';
 import { BALL_R, face, H, PADDLE_W, pong, PongState, POINTS, W } from '../../src/engine/games/pong';
+import { DuelInput, DuelState, HUMAN_MS, reactionDuel as duel } from '../../src/engine/games/reactionDuel';
 import { rand, RealtimeGame } from '../../src/engine/realtime';
 
 /** Plays a game to the end with seeded random inputs that change now and then, calling `check` on every tick. */
@@ -167,5 +168,94 @@ describe('Air Hockey', () => {
     for (const junk of [NaN, 5, '1,2', null, { x: 1 }, { x: 1, y: 'a' }, { x: Infinity, y: 0 }]) expect(airHockey.input(junk)).toBeNull();
     expect(airHockey.input({ x: -50, y: 1e9 })).toEqual({ x: 0, y: H });
     expect(airHockey.isState({ puck: {} })).toBe(false);
+  });
+});
+
+describe('Reaction Duel', () => {
+  const none = { 1: null, 2: null };
+  /** Both tap Ready, then the wait runs out: Go is showing. */
+  const atGo = (seed = 5): DuelState => {
+    let s = duel.step(duel.setup(seed), { 1: 'ready', 2: 'ready' });
+    expect(s.phase).toBe('wait');
+    while (s.phase === 'wait') s = duel.step(s, { 1: 'ready', 2: 'ready' });
+    return s;
+  };
+  const both = (s: DuelState, a: DuelInput | null, b: DuelInput | null) => duel.step(s, { 1: a, 2: b });
+
+  test('Go waits for both players, then comes after a random 1.5 to 4.5 s', () => {
+    let s = duel.step(duel.setup(1), { 1: 'ready', 2: null });
+    for (let i = 0; i < 600; i++) s = duel.step(s, { 1: 'ready', 2: null });
+    expect(s.phase).toBe('ready'); // nobody starts without the rival
+    const waits = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => {
+      const go = atGo(seed);
+      return (go.tick - 1) / duel.hz;
+    });
+    for (const w of waits) {
+      expect(w).toBeGreaterThanOrEqual(1.5);
+      expect(w).toBeLessThan(4.5);
+    }
+    expect(new Set(waits).size).toBeGreaterThan(4);
+  });
+
+  test('the lower time wins; a false start loses at once; too slow loses; matching results are a draw', () => {
+    expect(duel.outcome(both(atGo(), { tap: 250 }, { tap: 300 }))).toEqual({ status: 'win', winner: 1 });
+    expect(duel.outcome(both(atGo(), { tap: 410 }, { tap: 300 }))).toEqual({ status: 'win', winner: 2 });
+    expect(duel.outcome(both(atGo(), { tap: 300 }, { tap: 300 }))).toEqual({ status: 'draw' });
+    // Early, during the wait: the round ends there and then, whatever the rival does.
+    const wait = duel.step(duel.setup(5), { 1: 'ready', 2: 'ready' });
+    expect(duel.outcome(both(wait, 'early', 'ready'))).toEqual({ status: 'win', winner: 2 });
+    expect(duel.outcome(both(wait, 'early', 'early'))).toEqual({ status: 'draw' });
+    // Early after the referee's Go still counts: that phone hadn't shown it yet.
+    expect(duel.outcome(both(atGo(), 'early', null))).toEqual({ status: 'win', winner: 2 });
+    // Faster than a human can react is a guess.
+    expect(duel.outcome(both(atGo(), { tap: HUMAN_MS - 1 }, { tap: 900 }))).toEqual({ status: 'win', winner: 2 });
+    // A tap claimed before Go was even sent is a false start too.
+    expect(both(wait, { tap: 200 }, null).result[1]).toBe('early');
+    // Nobody taps for 3 s.
+    let s = both(atGo(), { tap: 500 }, null);
+    for (let i = 0; i < 3 * duel.hz; i++) s = duel.step(s, { 1: { tap: 500 }, 2: null });
+    expect(s.result).toEqual({ 1: 500, 2: 'slow' });
+    expect(duel.outcome(s)).toEqual({ status: 'win', winner: 1 });
+    let idle = atGo();
+    for (let i = 0; i < 3 * duel.hz; i++) idle = duel.step(idle, none);
+    expect(duel.outcome(idle)).toEqual({ status: 'draw' });
+  });
+
+  test('a time counts once: the held input repeating every tick changes nothing', () => {
+    let s = both(atGo(), { tap: 250 }, null);
+    for (let i = 0; i < 10; i++) s = duel.step(s, { 1: { tap: 999 }, 2: null });
+    expect(s.result[1]).toBe(250);
+  });
+
+  test('a phone never learns when Go comes, nor the rival time before the round is decided', () => {
+    const wait = duel.step(duel.setup(5), { 1: 'ready', 2: 'ready' });
+    expect(duel.view(wait, 1)).not.toHaveProperty('goAt');
+    expect(duel.view(wait, 1)).not.toHaveProperty('seed');
+    const half = both(atGo(), { tap: 250 }, null);
+    expect(duel.view(half, 2).result).toEqual({ 1: null, 2: null });
+    expect(duel.view(half, 1).result).toEqual({ 1: 250, 2: null });
+    const done = both(half, null, { tap: 300 });
+    expect(duel.view(done, 2).result).toEqual({ 1: 250, 2: 300 });
+  });
+
+  test('the referee lifts a claimed time to the fastest its own clock allows', () => {
+    let s = atGo();
+    for (let i = 0; i < 30; i++) s = duel.step(s, none); // half a second since Go at the referee
+    // A phone with no lag claiming 150 ms half a second after Go: it can't have taken less than about 380 ms.
+    const lifted = duel.received!(s, 1, { tap: 150 }, 0) as { tap: number };
+    expect(lifted.tap).toBeGreaterThan(350);
+    // The same claim from a phone 20 ticks behind is believable.
+    expect(duel.received!(s, 1, { tap: 150 }, 20)).toEqual({ tap: 150 });
+    expect(duel.received!(s, 1, 'early', 0)).toBe('early');
+  });
+
+  test('junk inputs are refused, and states survive a JSON round trip', () => {
+    for (const junk of [NaN, 'go', null, { tap: 'x' }, { tap: Infinity }, ['ready']]) expect(duel.input(junk)).toBeNull();
+    expect(duel.input({ tap: 1e9 })).toEqual({ tap: 10_000 });
+    expect(duel.input('ready')).toBe('ready');
+    const s = both(atGo(), { tap: 250 }, 'early');
+    expect(duel.isState(JSON.parse(JSON.stringify(s)))).toBe(true);
+    expect(duel.isState({ phase: 'nap' })).toBe(false);
+    expect(duel.step(s, { 1: 'ready', 2: 'ready' })).toBe(s); // decided rounds stay decided
   });
 });

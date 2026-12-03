@@ -33,6 +33,8 @@ type RtData = {
   slack: [number | null, number | null];
   /** The tick stamp of each player's newest message, the one `slack` is about (-1 before any). */
   stamp: [number, number];
+  /** How many ticks behind the referee each phone's view runs: its worst recent round trip, fading slowly. */
+  lag: [number, number];
 };
 
 /** Inputs more than this many ticks ahead of the referee are dropped, so nobody can fill its memory. */
@@ -89,7 +91,7 @@ export class Room {
       return;
     }
     d.state = g.setup(Math.floor(this.random() * 2 ** 31));
-    d.rt = { tick: 0, held: [null, null], heldAt: [-1, -1], queue: [{}, {}], slack: [null, null], stamp: [-1, -1] };
+    d.rt = { tick: 0, held: [null, null], heldAt: [-1, -1], queue: [{}, {}], slack: [null, null], stamp: [-1, -1], lag: [0, 0] };
   }
 
   /** First token in is Player 1 (the host). The same token always gets its seat back. null when the room is full. */
@@ -140,20 +142,24 @@ export class Room {
   /**
    * A phone's real-time inputs: `list[k]` is for tick `tick - list.length + 1 + k`, so a lost message is covered by the next.
    * Untrusted; the game's `input` checks each one. Early inputs wait for their tick. Late ones count from now on,
-   * so nobody moves in the past.
+   * so nobody moves in the past. The first copy of a tick's input wins: a phone never changes one it has sent.
+   * `seen` is the newest frame tick the phone had, which measures its lag.
    */
-  input(player: Seat, round: number, tick: number, list: unknown[]) {
+  input(player: Seat, round: number, tick: number, list: unknown[], seen?: number) {
     const d = this.data;
     const rt = d.rt;
     const g = this.realtime;
     if (!rt || !g || round !== d.match.round || !d.players[player - 1] || tick > rt.tick + MAX_AHEAD) return;
     const p = player - 1;
+    if (seen !== undefined && seen >= 0 && seen <= rt.tick) rt.lag[p] = Math.max(rt.tick - seen, rt.lag[p] - 0.05);
     list.forEach((x, k) => {
       const t = tick - list.length + 1 + k;
-      const i = g.input(x);
+      if (t in rt.queue[p] || t <= rt.heldAt[p]) return;
+      const valid = g.input(x);
+      const i = valid === null || !g.received ? valid : g.received(d.state, seatOfPlayer(d.match, player), valid, rt.lag[p]);
       if (i === null) return;
       if (t >= rt.tick) rt.queue[p][t] = i;
-      else if (t >= rt.heldAt[p]) {
+      else {
         rt.held[p] = i;
         rt.heldAt[p] = t;
       }

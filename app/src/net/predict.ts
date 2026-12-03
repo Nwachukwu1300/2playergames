@@ -178,7 +178,7 @@ export class Predictor implements RtPlay {
     const last = this.tick - 1;
     const list: unknown[] = [];
     for (let t = last - RESEND + 1; t <= last; t++) list.push(this.mine.get(t) ?? null);
-    if (list.some((x) => x !== null)) this.client.input(this.round, last, list);
+    if (list.some((x) => x !== null)) this.client.input(this.round, last, list, this.baseTick);
   }
 }
 

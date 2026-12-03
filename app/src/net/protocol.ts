@@ -4,7 +4,7 @@ import { RtFrame, Snapshot } from './room';
 
 export type Hello = { t: 'hello'; room: string; token: string; name: string };
 /** `in` carries real-time inputs: `i[k]` is for tick `tick - i.length + 1 + k`. */
-export type ClientMsg = Hello | { t: 'move'; id: string; move: unknown } | { t: 'next'; round: number } | { t: 'in'; round: number; tick: number; i: unknown[] };
+export type ClientMsg = Hello | { t: 'move'; id: string; move: unknown } | { t: 'next'; round: number } | { t: 'in'; round: number; tick: number; i: unknown[]; seen?: number };
 export type ServerMsg = { t: 'snap'; snap: Snapshot } | { t: 'error'; code: string; id?: string } | ({ t: 'rt' } & RtFrame);
 
 /** Most inputs one `in` message may carry. */
@@ -35,8 +35,8 @@ export function parseClient(text: string): ClientMsg | null {
   }
   if (m?.t === 'move' && str(m.id, 64) && 'move' in m) return { t: 'move', id: m.id, move: m.move };
   if (m?.t === 'next' && Number.isInteger(m.round)) return { t: 'next', round: m.round };
-  if (m?.t === 'in' && Number.isInteger(m.round) && Number.isInteger(m.tick) && Array.isArray(m.i) && m.i.length > 0 && m.i.length <= MAX_INPUTS) {
-    return { t: 'in', round: m.round, tick: m.tick, i: m.i };
+  if (m?.t === 'in' && Number.isInteger(m.round) && Number.isInteger(m.tick) && Array.isArray(m.i) && m.i.length > 0 && m.i.length <= MAX_INPUTS && (m.seen === undefined || Number.isInteger(m.seen))) {
+    return { t: 'in', round: m.round, tick: m.tick, i: m.i, seen: m.seen };
   }
   return null;
 }

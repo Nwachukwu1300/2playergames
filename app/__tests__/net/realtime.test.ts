@@ -3,6 +3,7 @@
 import { Seat } from '../../src/engine/core';
 import { airHockey, HockeyState, MALLET_R, PUCK_R } from '../../src/engine/games/airHockey';
 import { face, H, pong, PongState, POINTS, W } from '../../src/engine/games/pong';
+import { DuelState, DuelView, reactionDuel } from '../../src/engine/games/reactionDuel';
 import { rand, RealtimeGame } from '../../src/engine/realtime';
 import { PlayableId } from '../../src/engine/registry';
 import { Client, Dial, inProcess } from '../../src/net/client';
@@ -83,8 +84,10 @@ function phone<S>(game: RealtimeGame<S, any>, dial: Dial, token: string, aim: Ai
   const pred = new Predictor(game, client);
   const log: { tick: number; state: S; live: boolean }[] = [];
   const timer = setInterval(() => {
-    if (pred.frame(Date.now()) === null) return;
-    const s = pred.state as S;
+    const shown = pred.frame(Date.now());
+    if (shown === null) return;
+    // The unsmoothed prediction where there is one; games without prediction show the referee's view.
+    const s = (pred.state ?? shown) as S;
     log.push({ tick: pred.tick, state: s, live: live() && client.status === 'connected' });
     pred.input(client.rt!.seat, aim(s, client.rt!.seat));
   }, 16);
@@ -220,6 +223,87 @@ describe('Air Hockey over poor networks', () => {
   }, 300_000);
 });
 
+/**
+ * A Reaction Duel player: taps Ready, then taps `reaction` ms after its own phone shows GO, reporting `claim` instead
+ * of the real time if given (a modified app).
+ */
+const duelist = (reaction: number, claim?: number): Aim<DuelView> => {
+  let shownAt: number | null = null;
+  let tap: { tap: number } | null = null;
+  return (s) => {
+    if (s.phase !== 'go') return 'ready';
+    shownAt ??= Date.now();
+    if (!tap && Date.now() - shownAt >= reaction) tap = { tap: claim ?? Date.now() - shownAt };
+    return tap ?? 'ready';
+  };
+};
+
+/**
+ * Plays one Duel round between two phones, each on its own link. Whoever's hello lands first is Player 1, so results
+ * come back by phone: `a` is the first phone given, `b` the second.
+ */
+async function duelRound(a: [Profile, Aim<DuelView>], b: [Profile, Aim<DuelView>], referee = new Referee(Room.create('react', () => 0.25), 'K')) {
+  const live = () => true;
+  const pa = phone(reactionDuel, badLink(referee, a[0], 5).dial, 'a', a[1], live);
+  const pb = phone(reactionDuel, badLink(referee, b[0], 6).dial, 'b', b[1], live);
+  await untilOver(referee);
+  const end = referee.room.data.state as DuelState;
+  for (const p of [pa, pb]) expect(p.client.snap!.state).toEqual(reactionDuel.view(end, p.seat())); // both phones got the result
+  const o = reactionDuel.outcome(end);
+  const [sa, sb] = [pa.seat(), pb.seat()];
+  const lagMs = (seat: Seat) => (referee.room.data.rt!.lag[referee.room.data.players.findIndex((x) => x?.token === (seat === sa ? 'a' : 'b'))] * 1000) / reactionDuel.hz;
+  pa.stop();
+  pb.stop();
+  referee.close();
+  return {
+    a: end.result[sa],
+    b: end.result[sb],
+    winner: o.status === 'win' ? (o.winner === sa ? 'a' : 'b') : o.status,
+    lagA: lagMs(sa),
+  };
+}
+
+describe('Reaction Duel over poor networks', () => {
+  it('the faster player wins whichever of them has the worse link', async () => {
+    const fastOnMobile = await duelRound([MOBILE, duelist(230)], [WIFI, duelist(280)]);
+    const fastOnWifi = await duelRound([WIFI, duelist(230)], [MOBILE, duelist(280)]);
+    for (const r of [fastOnMobile, fastOnWifi]) {
+      expect(r.winner).toBe('a');
+      // Each phone timed its own reaction, so lag added nothing (one 16 ms frame of rounding at most).
+      expect(r.a).toBeGreaterThanOrEqual(230);
+      expect(r.a).toBeLessThan(230 + 20);
+      expect(r.b).toBeGreaterThanOrEqual(280);
+      expect(r.b).toBeLessThan(280 + 20);
+    }
+  }, 120_000);
+
+  it('a tap after the referee sent GO but before this phone showed it is a false start', async () => {
+    const referee = new Referee(Room.create('react', () => 0.25), 'K');
+    let tappedAt = -1;
+    // On mobile, GO reaches this phone a while after the referee sends it. This player jumps the moment the referee
+    // has sent it, while their own screen still says wait.
+    const jumpy: Aim<DuelView> = (s) => {
+      const real = referee.room.data.state as DuelState;
+      if (s.phase === 'wait' && real.phase === 'go') {
+        if (tappedAt < 0) tappedAt = real.tick;
+        return 'early';
+      }
+      return 'ready';
+    };
+    const r = await duelRound([MOBILE, jumpy], [WIFI, duelist(400)], referee);
+    expect(tappedAt).toBeGreaterThan(0);
+    expect(r.a).toBe('early');
+    expect(r.winner).toBe('b');
+  }, 120_000);
+
+  it('a modified app claiming a faster time than it took gains no more than its own lag', async () => {
+    // Really takes 600 ms but says 150. The referee knows when GO went and how far behind that phone runs.
+    const r = await duelRound([MOBILE, duelist(600, 150)], [WIFI, duelist(300)]);
+    expect(r.a).toBeGreaterThanOrEqual(600 - r.lagA - 120);
+    expect(r.winner).toBe('b');
+  }, 120_000);
+});
+
 describe('the real-time loop', () => {
   it('ticks only while a round is live, and stops for good on close', async () => {
     const referee = new Referee(Room.create('pong'), 'K');
@@ -283,14 +367,19 @@ describe('Room real-time inputs', () => {
     r.step();
     r.step();
     expect(rt.held[0]).toBe(300);
-    // Late inputs count from now on, unless a newer one already does.
+    // Late inputs count from now on, unless the referee already has one for that tick or later.
     r.input(1, 1, 2, [500]);
+    r.input(1, 1, 5, [600]); // tick 5 already played as 300: the first copy wins
     expect(rt.held[0]).toBe(300);
-    r.input(1, 1, 5, [600]);
-    expect(rt.held[0]).toBe(600);
-    expect(rt.slack[0]).toBe(5); // a resent message doesn't change how early the first copy was
+    expect(rt.slack[0]).toBe(5); // and a resent message doesn't change how early the first copy was
+    r.step(); // tick 6 plays with nothing new
+    r.input(1, 1, 7, [100, 650]); // tick 6 is late but newer than what was held, so it counts now; tick 7 waits for its turn
+    expect([rt.held[0], rt.queue[0][7]]).toEqual([100, 650]);
     r.input(1, 1, 8, [610]);
-    expect([rt.slack[0], rt.stamp[0]]).toEqual([2, 8]);
+    expect([rt.slack[0], rt.stamp[0]]).toEqual([1, 8]);
+    // The tick the phone had last seen measures its lag.
+    r.input(1, 1, 9, [620], 2);
+    expect(rt.lag[0]).toBe(5);
     expect(r.move(1, 'x', 3)).toBe('illegal-move');
   });
 

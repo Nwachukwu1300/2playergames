@@ -93,7 +93,7 @@ export class Referee {
         }
         if (me === null) return;
         // While the clock is held, inputs are for ticks the phone will choose again once it sees play start.
-        if (msg.t === 'in') return this.waiting ? undefined : this.room.input(me, msg.round, msg.tick, msg.i);
+        if (msg.t === 'in') return this.waiting ? undefined : this.room.input(me, msg.round, msg.tick, msg.i, msg.seen);
         if (msg.t === 'move') {
           const err = this.room.move(me, msg.id, msg.move);
           if (err === null) return this.broadcast();

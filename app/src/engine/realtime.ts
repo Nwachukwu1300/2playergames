@@ -19,6 +19,11 @@ export interface RealtimeGame<S, I, V = S> {
   isState(data: unknown): data is S;
   /** Shape check and clamp for an input that may come from another phone; null for junk. */
   input(data: unknown): I | null;
+  /**
+   * Optional referee check when an input arrives, against the state then and `lag`: how many ticks behind the referee
+   * this phone's view runs. Returns the input to use, or null to drop it.
+   */
+  received?(state: S, seat: Seat, input: I, lag: number): I | null;
   /** The drawn positions, so a phone can predict ahead and ease out corrections. Games without them are drawn as the referee sent them. */
   pos?(state: S): number[];
   setPos?(state: S, pos: number[]): S;
