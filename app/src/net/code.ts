@@ -54,3 +54,11 @@ export function hostFromCode(code: string, myIp: string): string | null {
   if (last === null || !isIPv4(myIp)) return null;
   return [...myIp.split('.').slice(0, 3), last].join('.');
 }
+
+/** Interfaces that face the other phone: WiFi (en, wlan) and this phone's own hotspot (bridge on iOS, ap/swlan on Android). */
+const LOCAL_IFACE = /^(en|wlan|ap|swlan|bridge)/;
+
+/** This phone's address on the shared WiFi or hotspot, from every interface's IPv4 address; null if there is none. */
+export function pickLocalIp(list: { name: string; ip: string }[]): string | null {
+  return list.find((a) => LOCAL_IFACE.test(a.name) && isIPv4(a.ip))?.ip ?? null;
+}

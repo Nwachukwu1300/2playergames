@@ -8,14 +8,13 @@
     "@expo/metro-runtime": "~58.0.17",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@types/jest": "30.0.0",
-    "expo": "~58.0.26",
+    "expo": "~58.1.0",
     "expo-camera": "~58.0.14",
-    "expo-crypto": "~58.0.8",
-    "expo-dev-client": "~58.0.21",
+    "expo-crypto": "~58.0.9",
+    "expo-dev-client": "~58.0.22",
     "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
-    "expo-network": "~58.0.5",
-    "expo-splash-screen": "~58.0.14",
+    "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.15",
@@ -34,8 +33,10 @@
     "@testing-library/react-native": "^14.1.0",
     "@types/jest": "^30.0.0",
     "@types/react": "~19.3.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
     "jest": "^30.5.2",
-    "jest-expo": "^58.0.15",
+    "jest-expo": "~58.0.16",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -44,7 +45,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "test": "jest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "expo lint"
   },
   "private": true,
   "jest": {
@@ -52,5 +54,14 @@
     "setupFiles": [
       "./jest.setup.ts"
     ]
+  },
+  "expo": {
+    "doctor": {
+      "reactNativeDirectoryCheck": {
+        "exclude": [
+          "local-ip"
+        ]
+      }
+    }
   }
 }
