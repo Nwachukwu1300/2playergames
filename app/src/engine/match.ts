@@ -26,8 +26,8 @@ export function recordRound(m: MatchScore, o: Outcome): MatchScore {
   return { wins, round: m.round + 1, draws: m.draws + (o.status === 'draw' ? 1 : 0) };
 }
 
-export function matchWinner(m: MatchScore): Seat | null {
-  if (m.wins[0] >= FIRST_TO) return 1;
-  if (m.wins[1] >= FIRST_TO) return 2;
+export function matchWinner(m: MatchScore, firstTo = FIRST_TO): Seat | null {
+  if (m.wins[0] >= firstTo) return 1;
+  if (m.wins[1] >= firstTo) return 2;
   return null;
 }

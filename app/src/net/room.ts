@@ -2,7 +2,7 @@
 // Pure code (no React Native), so the server can import it.
 import { Game, Outcome, play, Seat } from '../engine/core';
 import { matchWinner, MatchScore, newMatch, recordRound, seatOfPlayer } from '../engine/match';
-import { playable, PlayableId } from '../engine/registry';
+import { firstToOf, playable, PlayableId } from '../engine/registry';
 
 /** Plain JSON, so the online server can save and restore a room. Players are indexed by player (1 = host), not engine seat. */
 export type RoomData = {
@@ -51,7 +51,7 @@ export class Room {
     let i = d.players.findIndex((p) => p?.token === token);
     if (i === -1) i = d.players.findIndex((p) => p === null);
     if (i === -1) return null;
-    d.players[i] = { token, name };
+    d.players[i] = { token, name: distinctName(name, d.players[1 - i]?.name, i) };
     d.away[i] = false;
     return (i + 1) as Seat;
   }
@@ -83,7 +83,7 @@ export class Room {
     const o = this.game.outcome(d.state);
     if (o.status === 'playing' || round !== d.match.round) return false;
     const after = recordRound(d.match, o);
-    d.match = matchWinner(after) ? newMatch() : after;
+    d.match = matchWinner(after, firstToOf(d.game)) ? newMatch() : after;
     d.state = this.game.setup();
     return true;
   }
@@ -103,4 +103,15 @@ export class Room {
       moves: d.moves,
     };
   }
+}
+
+/**
+ * Both phones start out called "Player 1", so a name the rival already has gets changed:
+ * a default name becomes this seat's default ("Player 2"), any other gets " 2" on the end.
+ */
+export function distinctName(name: string, rival: string | undefined, index: number): string {
+  const same = (a: string) => a.toLowerCase() === rival?.toLowerCase();
+  if (!same(name)) return name;
+  const seatDefault = `Player ${index + 1}`;
+  return /^player \d$/i.test(name) && !same(seatDefault) ? seatDefault : `${name.slice(0, 22)} 2`;
 }

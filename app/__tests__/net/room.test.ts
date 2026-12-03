@@ -1,12 +1,13 @@
 /** @jest-environment node */
 import { Game } from '../../src/engine/core';
 import { matchWinner, playerInSeat, recordRound } from '../../src/engine/match';
-import { playable, playableIds } from '../../src/engine/registry';
+import { firstToOf, playable, playableIds } from '../../src/engine/registry';
+import { BattleshipView, ShipPlacement } from '../../src/engine/games/battleship';
 import { Client, inProcess } from '../../src/net/client';
 import { encode, lineReader, MAX_MESSAGE, parseClient } from '../../src/net/protocol';
 import { cleanCode, hostFromCode, KEY_LENGTH, makeCode, qrValue, readCode, readQr, toHex } from '../../src/net/code';
 import { FREE_MISSES, Referee, TYPED_BUDGET } from '../../src/net/referee';
-import { Room } from '../../src/net/room';
+import { distinctName, Room } from '../../src/net/room';
 
 /** A room with both players in. */
 function fullRoom(id: (typeof playableIds)[number]) {
@@ -24,7 +25,7 @@ function playMatch(room: Room): number {
   let id = 0;
   for (let rounds = 1; rounds < 100; rounds++) {
     for (let steps = 0; ; steps++) {
-      if (steps > 500) throw new Error('round never ended');
+      if (steps > 2000) throw new Error('round never ended'); // random chess can run long
       const o = game.outcome(room.data.state);
       if (o.status !== 'playing') break;
       const seat = o.toMove[rand(o.toMove.length)];
@@ -33,16 +34,28 @@ function playMatch(room: Room): number {
       expect(room.move(player, `m${id++}`, ms[rand(ms.length)])).toBeNull();
     }
     const after = recordRound(room.data.match, game.outcome(room.data.state));
-    if (matchWinner(after)) return rounds;
+    if (matchWinner(after, firstToOf(room.data.game))) return rounds;
     expect(room.next(room.data.match.round)).toBe(true);
   }
   throw new Error('match never ended');
 }
 
+test('two players never share a name', () => {
+  const room = Room.create('ttt');
+  room.join('a', 'Player 1');
+  room.join('b', 'Player 1');
+  expect(room.snapshot(null).names).toEqual(['Player 1', 'Player 2']);
+  room.join('b', 'Player 1'); // rejoining keeps it distinct
+  expect(room.snapshot(null).names).toEqual(['Player 1', 'Player 2']);
+  expect(distinctName('ada', 'Ada', 1)).toBe('ada 2');
+  expect(distinctName('Player 2', 'Player 2', 1)).toBe('Player 2 2');
+  expect(distinctName('Bo', 'Ada', 1)).toBe('Bo');
+});
+
 describe('Room', () => {
   it.each(playableIds)('plays a whole match of %s', (id) => {
     const room = fullRoom(id);
-    expect(playMatch(room)).toBeGreaterThanOrEqual(3);
+    expect(playMatch(room)).toBeGreaterThanOrEqual(firstToOf(id));
     // After the match is won, next starts a fresh one.
     expect(room.next(room.data.match.round)).toBe(true);
     expect(room.data.match).toEqual({ wins: [0, 0], round: 1, draws: 0 });
@@ -119,6 +132,47 @@ describe('protocol', () => {
 
 describe('Referee + Client', () => {
   const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it("Battleship: each phone only ever receives its own fleet", async () => {
+    const referee = new Referee(Room.create('ship'), 'SECRET');
+    const got: Record<string, BattleshipView[]> = { host: [], guest: [] };
+    const phone = (token: string, name: string) => {
+      const c: Client = new Client(inProcess((l) => referee.connect(l)), { room: 'SECRET', token, name }, () => {
+        if (c?.snap) got[token].push(c.snap.state as BattleshipView);
+      });
+      return c;
+    };
+    const host = phone('host', 'Ada');
+    const guest = phone('guest', 'Bo');
+    await flush();
+    const across: ShipPlacement[] = [0, 2, 4, 6, 8].map((r) => ({ r, c: 0, across: true }));
+    const down: ShipPlacement[] = [1, 3, 5, 7, 9].map((c) => ({ r: 0, c, across: false }));
+    host.move({ fleet: across });
+    guest.move({ fleet: down });
+    // Fire at the next untried cell in turn until someone wins; the in-process link delivers straight away.
+    for (let i = 0; referee.room.snapshot(null).outcome.status === 'playing'; i++) {
+      if (i > 400) throw new Error('never ended');
+      const c = (referee.room.data.state as { turn: number }).turn === 1 ? host : guest;
+      const tried = new Set((c.snap!.state as BattleshipView).myShots.map((s) => s.cell));
+      c.move({ shot: [...Array(100).keys()].find((x) => !tried.has(x))! });
+    }
+    const fleets = (referee.room.data.state as { fleets: Record<number, number[][]> }).fleets;
+    for (const [token, rivalSeat] of [['host', 2], ['guest', 1]] as const) {
+      expect(got[token].length).toBeGreaterThan(50);
+      const rivalCells = fleets[rivalSeat].flat();
+      got[token].forEach((v, k) => {
+        const last = k === got[token].length - 1;
+        if (!last) expect(v.rival).toBeNull(); // the whole fleet only shows once the game is over
+        const fired = new Set(v.myShots.map((s) => s.cell));
+        const shown = new Set([...v.sunk.flat(), ...v.myShots.filter((s) => s.hit).map((s) => s.cell)]);
+        // A rival ship cell may only appear once this player has fired at it.
+        for (const cell of rivalCells) if (!fired.has(cell)) expect(shown.has(cell)).toBe(false);
+        expect(JSON.stringify(v)).not.toContain('fleets');
+      });
+    }
+    host.close();
+    guest.close();
+  });
 
   it('plays through the referee and resends an unconfirmed move after a drop', async () => {
     const referee = new Referee(Room.create('ttt'), 'SECRET');

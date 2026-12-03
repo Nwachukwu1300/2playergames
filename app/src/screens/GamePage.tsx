@@ -6,7 +6,7 @@ import { Button, IconButton } from '../components/Button';
 import { GameLogo, games } from '../components/GameLogo';
 import { ModePicker, PlayMode } from '../components/ModePicker';
 import { tick } from '../boards/shared';
-import { playable, PlayableId } from '../engine/registry';
+import { faceToFaceOk, playable, PlayableId } from '../engine/registry';
 import { History, rivalry } from '../store/history';
 import { colors, fonts } from '../theme/tokens';
 
@@ -32,7 +32,7 @@ export function GamePage({
 }) {
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<PlayMode>('same');
-  const [seating, setSeating] = useState<Seating>('face');
+  const [seating, setSeating] = useState<Seating>(faceToFaceOk(id) ? 'face' : 'pass');
   const [p1, p2] = history.names;
   const h2h = rivalry(history, p1, p2, id).score;
   const logo = games[id];
@@ -42,11 +42,12 @@ export function GamePage({
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}>
         <View style={{ height: 300 + insets.top, borderBottomLeftRadius: 36, borderBottomRightRadius: 36, overflow: 'hidden', borderBottomWidth: 3, borderColor: colors.ink }}>
           <Sunburst color={logo.base} cy={60} />
-          <View style={{ position: 'absolute', top: insets.top + 12, left: 16 }}>
-            <IconButton icon="back" label="Back to games" onPress={onBack} />
-          </View>
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 18 }}>
             <GameLogo game={id} size={190} />
+          </View>
+          {/* After the logo, so it sits on top: the logo's full-width box would otherwise swallow the tap. */}
+          <View style={{ position: 'absolute', top: insets.top + 12, left: 16 }}>
+            <IconButton icon="back" label="Back to games" onPress={onBack} />
           </View>
         </View>
 
@@ -75,7 +76,7 @@ export function GamePage({
 
           {mode === 'same' && (
           <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: 10 }}>
-            {seatings.map((s) => {
+            {seatings.filter((s) => s.id === 'pass' || faceToFaceOk(id)).map((s) => {
               const on = s.id === seating;
               return (
                 <Pressable

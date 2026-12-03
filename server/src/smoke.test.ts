@@ -37,7 +37,7 @@ const newRoom = async (game: string) => {
 
 test('health check and bad requests', async () => {
   assert.equal((await fetch(`${base}/health`)).status, 200);
-  assert.equal((await newRoom('chess')).status, 400);
+  assert.equal((await newRoom('pong')).status, 400); // not a playable game yet
   assert.equal((await fetch(`${base}/rooms`, { method: 'POST', body: 'not json' })).status, 400);
   assert.equal((await fetch(`${base}/nope`)).status, 404);
 });
@@ -78,4 +78,17 @@ test('a wrong code is turned away, and the invite page shows the code', async ()
   const { body: room } = await newRoom('rps');
   const page = await (await fetch(`${base}/j/${room.code}`)).text();
   assert.match(page, new RegExp(`twoplayergames://online/${room.code}`));
+});
+
+test('chess is bundled: moves are checked by chess.js on the server', async () => {
+  const { body: room } = await newRoom('chess');
+  const host = player(room.key, 'chess-host', 'Ada');
+  const guest = player(room.code, 'chess-guest', 'Bo');
+  await until('both players in', () => host.snap?.away[1] === false && guest.snap?.you === 2);
+  host.move({ from: 'e2', to: 'e5' }); // illegal: pawns can't move three squares
+  await until('illegal move refused', () => host.error === 'illegal-move');
+  assert.equal(host.snap?.moves, 0);
+  host.move({ from: 'e2', to: 'e4' });
+  await until('guest sees e4', () => guest.snap?.moves === 1);
+  assert.match((guest.snap?.state as { fen: string }).fen, /4P3/);
 });

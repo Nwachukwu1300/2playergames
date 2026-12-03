@@ -17,6 +17,8 @@ export const games = {
   // Not on the moodboard; drawn in the same style for Stage 3.
   dots: { name: 'Dots and Boxes', base: '#7ED957', lip: '#56B030', ribbon: '#A48BFF', fs: 20 },
   rps: { name: 'Rock Paper Scissors', base: '#FF8A5B', lip: '#DB6635', ribbon: '#2563EB', fs: 16 },
+  checkers: { name: 'Checkers', base: '#D64550', lip: '#A52F3A', ribbon: '#FFD23F', fs: 28 },
+  territory: { name: 'Territory Wars', base: '#6C63FF', lip: '#4B42D6', ribbon: '#FF9F1C', fs: 20 },
 } as const;
 
 export type GameId = keyof typeof games;
