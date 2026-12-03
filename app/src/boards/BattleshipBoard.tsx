@@ -18,9 +18,9 @@ function randomFleet(): ShipPlacement[] {
 }
 
 function Grid({ size, cell, onPress, a11y }: { size: number; cell: (i: number) => ReactNode; onPress?: (i: number) => void; a11y?: (i: number) => string }) {
-  const w = Math.floor(size / SIZE);
+  const w = Math.floor((size - 4) / SIZE); // 4: the outline, which sits inside the box width
   return (
-    <View style={{ width: w * SIZE, flexDirection: 'row', flexWrap: 'wrap', borderRadius: 10, overflow: 'hidden', borderWidth: 2, borderColor: colors.ink, backgroundColor: SEA }}>
+    <View style={{ width: w * SIZE + 4, flexDirection: 'row', flexWrap: 'wrap', borderRadius: 10, overflow: 'hidden', borderWidth: 2, borderColor: colors.ink, backgroundColor: SEA }}>
       {Array.from({ length: CELLS }, (_, i) => (
         <Pressable
           key={i}
@@ -87,11 +87,13 @@ export function BattleshipBoard({ state, outcome, me, playerOf, onMove, size, na
     );
   }
 
+  // My fleet is in but the rival is still placing theirs.
+  if (v.mine && !v.rivalReady && !over) {
+    return <BoardFrame style={{ width: size, padding: 24, alignItems: 'center' }}>{text(`Waiting for ${rivalName} to place their ships…`)}</BoardFrame>;
+  }
+
   // Placing ships.
   if (!v.mine && !over) {
-    if (!acting) {
-      return <BoardFrame style={{ width: size, padding: 24, alignItems: 'center' }}>{text(`Waiting for ${rivalName} to place their ships…`)}</BoardFrame>;
-    }
     const cells = placed.map((p, i) => shipCells(p, FLEET[i])!);
     const taken = new Set(cells.flat());
     const next = FLEET[placed.length];
