@@ -4,7 +4,7 @@ import { Sunburst } from '../components/Backdrops';
 import { Button } from '../components/Button';
 import { games } from '../components/GameLogo';
 import { Avatar } from '../components/RivalryCard';
-import { History, MatchRecord, nightScore, rivalry } from '../store/history';
+import { History, MatchRecord, nightScore, rivalry, teamRecord } from '../store/history';
 import type { Night } from './GameNight';
 import { colors, fonts, swatches } from '../theme/tokens';
 
@@ -37,6 +37,38 @@ export function Result({
   onHome: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const stat = (value: string, label: string, dark = false) => (
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flex: 1, backgroundColor: dark ? colors.ink : colors.white, borderRadius: 20, borderWidth: 3, borderColor: colors.ink, paddingVertical: 12, alignItems: 'center' }}>
+      <Text style={{ fontFamily: fonts.display, fontSize: 26, color: dark ? '#FFD23F' : colors.ink }}>{value}</Text>
+      <Text style={{ fontFamily: fonts.bodyHeavy, fontSize: 12, letterSpacing: 1, color: dark ? colors.white : colors.muted }}>{label}</Text>
+    </View>
+  );
+  if (record.team !== undefined) {
+    const [won, played] = teamRecord(history, record.p1, record.p2, record.game);
+    return (
+      <View style={{ flex: 1 }}>
+        <Sunburst color={record.team ? swatches.sunny.fill : '#5B5675'} rays="rgba(255,255,255,0.28)" cy={26} />
+        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24, paddingHorizontal: 20, gap: 24, maxWidth: 520, width: '100%', alignSelf: 'center' }}>
+          <View style={{ alignItems: 'center', gap: 10 }}>
+            <Text accessibilityRole="header" style={{ fontFamily: fonts.display, fontSize: 42, color: record.team ? colors.ink : colors.white, textAlign: 'center' }}>
+              {record.team ? 'You did it!' : 'Boom!'}
+            </Text>
+            <Text style={{ fontFamily: fonts.bodyBold, fontSize: 16, color: record.team ? colors.ink : colors.white, textAlign: 'center' }}>
+              {games[record.game].name} · {record.p1} and {record.p2} {record.team ? 'win together' : 'lose together'}
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {stat(clock(record.ms), 'TIME')}
+            {stat(`${won} of ${played}`, 'WON TOGETHER', true)}
+          </View>
+          <View style={{ gap: 14 }}>
+            <Button label="Try again!" onPress={onRematch} />
+            <Button label="Pick another game" variant="plain" onPress={onHome} />
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
   const winnerName = record.winner === 1 ? record.p1 : record.p2;
   const r = rivalry(history, record.p1, record.p2);
   const streak = r.streak?.player === record.winner ? r.streak.count : 1;
@@ -46,12 +78,6 @@ export function Result({
   const tally = night && nightScore(history.matches.filter((m) => m.night?.id === night.id), record.p1).score;
   const nextGame = night?.games[night.at + 1];
 
-  const stat = (value: string, label: string, dark = false) => (
-    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flex: 1, backgroundColor: dark ? colors.ink : colors.white, borderRadius: 20, borderWidth: 3, borderColor: colors.ink, paddingVertical: 12, alignItems: 'center' }}>
-      <Text style={{ fontFamily: fonts.display, fontSize: 26, color: dark ? '#FFD23F' : colors.ink }}>{value}</Text>
-      <Text style={{ fontFamily: fonts.bodyHeavy, fontSize: 12, letterSpacing: 1, color: dark ? colors.white : colors.muted }}>{label}</Text>
-    </View>
-  );
 
   return (
     <View style={{ flex: 1 }}>

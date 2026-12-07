@@ -6,7 +6,7 @@ import { Button, IconButton } from '../components/Button';
 import { GameLogo, games } from '../components/GameLogo';
 import { Avatar } from '../components/RivalryCard';
 import { tick } from '../boards/shared';
-import { faceToFaceOk, PlayableId, playableIds } from '../engine/registry';
+import { faceToFaceOk, PlayableId, playableIds, teamGame } from '../engine/registry';
 import { History, nightScore } from '../store/history';
 import { colors, fonts, swatches } from '../theme/tokens';
 import { Seating } from './GamePage';
@@ -35,7 +35,7 @@ export function GameNightSetup({ onBack, onStart }: { onBack: () => void; onStar
           Tap games in the order you want to play them. Each match won is a point; most points wins the night.
         </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 }}>
-          {playableIds.map((id) => {
+          {playableIds.filter((id) => !teamGame(id)).map((id) => {
             const n = picked.indexOf(id) + 1;
             return (
               <Pressable

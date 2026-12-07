@@ -40,3 +40,9 @@ test('stats shows an empty state, then per game lines for the chosen pair', asyn
   await fireEvent.press(screen.getByRole('radio', { name: 'Kofi vs Ama' }));
   expect(screen.getByLabelText('Chess: Kofi 1, Ama 0, best streaks 1 and 0')).toBeTruthy();
 });
+
+test('Game Night leaves out team games, which have no winner to score', async () => {
+  await render(<GameNightSetup onBack={() => {}} onStart={() => {}} />);
+  expect(screen.queryByRole('checkbox', { name: 'Bomb Defusal' })).toBeNull();
+  expect(screen.getByRole('checkbox', { name: 'The Auction' })).toBeTruthy();
+}, 30_000);

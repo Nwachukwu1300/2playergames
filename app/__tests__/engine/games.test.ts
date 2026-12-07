@@ -1,5 +1,8 @@
 /** @jest-environment node */
 import { Game, load, Outcome, play, save, Seat } from '../../src/engine/core';
+import { auction, AuctionState, BUDGET, LOT_VALUES } from '../../src/engine/games/auction';
+import { LightState, lightVsShadow, MAX_PLY, N, trace } from '../../src/engine/games/lightVsShadow';
+import { around, DOOR, MAX_STEPS, monster, MonsterState, NEED } from '../../src/engine/games/monster';
 import { battleship as bs, BattleshipState, ShipPlacement } from '../../src/engine/games/battleship';
 import { chess, ChessState } from '../../src/engine/games/chess';
 import { checkers as ck, CheckersState, Piece, QUIET_LIMIT } from '../../src/engine/games/checkers';
@@ -420,6 +423,230 @@ describe('Battleship', () => {
       if (!r.ok) throw new Error(r.error);
       s = r.state;
     }
+  });
+});
+
+describe('Light vs Shadow', () => {
+  const at = (r: number, c: number) => r * N + c;
+  /** An empty board with these mirrors, `turn` to move next. */
+  const board = (mirrors: [number, number, '/' | '\\'][], turn: 1 | 2 = 1): LightState => {
+    const cells: LightState['cells'] = Array(N * N).fill(null);
+    for (const [r, c, m] of mirrors) cells[at(r, c)] = m;
+    return { cells, turn, ply: turn === 1 ? 2 : 1 };
+  };
+
+  test('the seed places three pairs of rocks, mirrored through the centre, away from the lamps and crystals', () => {
+    for (const seed of [1, 2, 99, 12345]) {
+      const s = lightVsShadow.setup(seed);
+      const rocks = s.cells.flatMap((x, i) => (x === '#' ? [i] : []));
+      expect(rocks).toHaveLength(6);
+      for (const i of rocks) {
+        expect(s.cells[N * N - 1 - i]).toBe('#');
+        expect(Math.floor(i / N)).toBeGreaterThan(0);
+        expect(Math.floor(i / N)).toBeLessThan(N - 1);
+      }
+      expect(lightVsShadow.outcome(s)).toEqual({ status: 'playing', toMove: [1] });
+    }
+    expect(lightVsShadow.setup(5)).toEqual(lightVsShadow.setup(5));
+  });
+
+  test('two mirrors bend the beam into the rival crystal', () => {
+    expect(trace(board([[3, 1, '/']]).cells, 1).hit).toBe(false);
+    const s = board([[3, 1, '/'], [3, 2, '/']], 2);
+    expect(trace(s.cells, 1).points).toEqual([[N, 1], [3, 1], [3, 2], [-1, 2]]);
+    expect(lightVsShadow.outcome(s)).toEqual({ status: 'win', winner: 1 });
+  });
+
+  test('a rock stops the beam', () => {
+    const s = board([[3, 1, '/']]);
+    s.cells[at(3, 2)] = '#';
+    expect(trace(s.cells, 1)).toEqual({ points: [[N, 1], [3, 1], [3, 2]], hit: false });
+  });
+
+  test('when both crystals are lit, the player who just moved wins', () => {
+    const both: [number, number, '/' | '\\'][] = [[3, 1, '/'], [3, 2, '/'], [4, 5, '/'], [4, 4, '/']];
+    expect(lightVsShadow.outcome(board(both, 1))).toEqual({ status: 'win', winner: 2 });
+    expect(lightVsShadow.outcome(board(both, 2))).toEqual({ status: 'win', winner: 1 });
+  });
+
+  test('set an empty square or flip a mirror; rocks and no-op moves are refused', () => {
+    const s = board([[0, 0, '/']]);
+    s.cells[at(2, 2)] = '#';
+    expect(play(lightVsShadow, s, 1, { cell: at(0, 0), mirror: '\\' })).toMatchObject({ ok: true });
+    expect(play(lightVsShadow, s, 1, { cell: at(0, 0), mirror: '/' })).toEqual({ ok: false, error: 'illegal-move' });
+    expect(play(lightVsShadow, s, 1, { cell: at(2, 2), mirror: '/' })).toEqual({ ok: false, error: 'illegal-move' });
+    expect(play(lightVsShadow, s, 2, { cell: at(1, 1), mirror: '/' })).toEqual({ ok: false, error: 'not-your-turn' });
+  });
+
+  test(`${MAX_PLY} mirrors with no hit is a draw`, () => {
+    expect(lightVsShadow.outcome({ ...board([]), ply: MAX_PLY })).toEqual({ status: 'draw' });
+  });
+
+  test('random games always end and stay valid', () => {
+    randomGames(lightVsShadow, 60, (s) => expect(lightVsShadow.isState(s)).toBe(true));
+  });
+});
+
+describe("Don't Wake the Monster", () => {
+  // Row by row: 0-4, 5-9, ... DOOR is 22 (bottom middle).
+  const room = (o: Partial<MonsterState> = {}): MonsterState => ({
+    creaks: [17, 0, 4, 20, 24],
+    loot: [6, 8, 11, 13],
+    got: 0,
+    thief: DOOR,
+    noise: null,
+    steps: 0,
+    step: null,
+    pounce: null,
+    caught: false,
+    last: null,
+    ...o,
+  });
+  const go = (s: MonsterState, seat: 1 | 2, cell: number) => {
+    const r = play(monster, s, seat, cell);
+    if (!r.ok) throw new Error(r.error);
+    return r.state;
+  };
+
+  test('seed hides treasure away from the door and corners, same seed same room', () => {
+    for (const seed of [1, 2, 3, 99]) {
+      const s = monster.setup(seed);
+      expect(monster.isState(s)).toBe(true);
+      expect(new Set([...s.loot, ...s.creaks]).size).toBe(9);
+      for (const i of [...s.loot, ...s.creaks]) expect(around(DOOR)).not.toContain(i);
+      for (const i of s.loot) expect([0, 4, 20, 24]).not.toContain(i);
+    }
+    expect(monster.setup(5)).toEqual(monster.setup(5));
+  });
+
+  test('a quiet step leaves the monster asleep', () => {
+    const s = go(room(), 1, 21);
+    expect(s).toMatchObject({ thief: 21, noise: null, steps: 1 });
+    expect(monster.outcome(s)).toEqual({ status: 'playing', toMove: [1] });
+    expect(play(monster, s, 2, 21)).toEqual({ ok: false, error: 'not-your-turn' });
+  });
+
+  test('a creak tells the monster where; then a secret pounce on the right square catches', () => {
+    const s = go(room(), 1, 17);
+    expect(s.noise).toBe(17);
+    expect(monster.outcome(s)).toEqual({ status: 'playing', toMove: [1, 2] });
+    expect(play(monster, s, 2, 0)).toEqual({ ok: false, error: 'illegal-move' });
+    const caught = go(go(s, 2, 12), 1, 12);
+    expect(caught).toMatchObject({ caught: true, last: { pounce: 12, hit: true } });
+    expect(monster.outcome(caught)).toEqual({ status: 'win', winner: 2 });
+  });
+
+  test('a miss lets the thief go on; standing still is silent even on a creak', () => {
+    const s = go(go(go(room(), 1, 17), 1, 17), 2, 12);
+    expect(s).toMatchObject({ caught: false, thief: 17, noise: null, last: { pounce: 12, hit: false } });
+  });
+
+  test('grabbing treasure is noisy and the third one wins', () => {
+    const s = go(room({ thief: 12, got: 2, loot: [6, 13] }), 1, 13);
+    expect(s).toMatchObject({ got: 3, loot: [6], noise: 13 });
+    expect(monster.outcome(s)).toEqual({ status: 'win', winner: 1 });
+    expect(NEED).toBe(3);
+  });
+
+  test('dawn wakes the monster', () => {
+    expect(monster.outcome(room({ steps: MAX_STEPS }))).toEqual({ status: 'win', winner: 2 });
+  });
+
+  test('thief moves one square at most', () => {
+    expect(play(monster, room(), 1, 12)).toEqual({ ok: false, error: 'illegal-move' });
+    expect(monster.moves(room(), 1).sort()).toEqual([17, 21, 22, 23]);
+  });
+
+  test('monster never sees creaks, the thief or its step; thief never sees the pounce', () => {
+    const s = go(go(room(), 1, 17), 1, 12);
+    const mv = monster.view(s, 2);
+    expect(mv).toMatchObject({ creaks: [], thief: null, step: null, noise: 17, rivalIn: true });
+    const tv = monster.view(go(go(room(), 1, 17), 2, 16), 1);
+    expect(tv).toMatchObject({ pounce: null, rivalIn: true, thief: 17 });
+    expect(monster.view(room({ caught: true, thief: 3 }), 2)).toMatchObject({ thief: 3, creaks: [17, 0, 4, 20, 24] });
+  });
+
+  test('random games stay valid', () => {
+    randomGames(monster, 60, (s) => expect(monster.isState(s)).toBe(true));
+  });
+});
+
+describe('The Auction', () => {
+  /** Plays whole lots: each pair is [seat 1 bid, seat 2 bid]. */
+  const bids = (pairs: [number, number][], s = auction.setup(5)) =>
+    pairs.reduce((st, [a, b]) => {
+      const r1 = play(auction, st, 1, a);
+      if (!r1.ok) throw new Error(r1.error);
+      const r2 = play(auction, r1.state, 2, b);
+      if (!r2.ok) throw new Error(r2.error);
+      return r2.state;
+    }, s);
+
+  test('the seed shuffles the lots, and the same seed gives the same order', () => {
+    const a = auction.setup(1).lots;
+    expect([...a].sort((x, y) => x - y)).toEqual(LOT_VALUES);
+    expect(auction.setup(1).lots).toEqual(a);
+    expect(new Set([2, 3, 4, 5, 6].map((seed) => auction.setup(seed).lots.join())).size).toBeGreaterThan(1);
+  });
+
+  test('both bid at once; the higher bid pays and takes the lot', () => {
+    const s0 = auction.setup(5);
+    expect(auction.outcome(s0)).toEqual({ status: 'playing', toMove: [1, 2] });
+    const s = bids([[3, 5]], s0);
+    expect(s.coins).toEqual({ 1: BUDGET, 2: BUDGET - 5 });
+    expect(s.points).toEqual({ 1: 0, 2: s0.lots[0] });
+    expect(s.lot).toBe(1);
+    expect(s.last).toEqual({ bids: { 1: 3, 2: 5 }, winner: 2 });
+  });
+
+  test('a tie sells nothing and costs nothing', () => {
+    const s = bids([[4, 4]]);
+    expect(s.coins).toEqual({ 1: BUDGET, 2: BUDGET });
+    expect(s.points).toEqual({ 1: 0, 2: 0 });
+    expect(s.last?.winner).toBeNull();
+  });
+
+  test('you cannot bid more than you have, or bid twice', () => {
+    const s = bids([[BUDGET, 0]]);
+    expect(auction.moves(s, 1)).toEqual([0]);
+    expect(play(auction, s, 1, 1)).toEqual({ ok: false, error: 'illegal-move' });
+    const r = play(auction, s, 2, 2);
+    if (!r.ok) throw new Error();
+    expect(play(auction, r.state, 2, 3)).toEqual({ ok: false, error: 'not-your-turn' });
+  });
+
+  test('the rival bid stays hidden until the lot is sold', () => {
+    const r = play(auction, auction.setup(5), 1, 7);
+    if (!r.ok) throw new Error();
+    expect(auction.view(r.state, 2)).toMatchObject({ mine: null, rivalIn: true });
+    expect(auction.view(r.state, 2)).not.toHaveProperty('bids');
+    expect(auction.view(r.state, 1)).toMatchObject({ mine: 7, rivalIn: false });
+  });
+
+  test('most points wins, then most coins left, else a draw', () => {
+    const s0 = auction.setup(5);
+    const end = (lots: number[]): AuctionState => ({ ...s0, lots, lot: lots.length });
+    const done = (p1: number, p2: number, c1: number, c2: number) => auction.outcome({ ...end(s0.lots), points: { 1: p1, 2: p2 }, coins: { 1: c1, 2: c2 } });
+    expect(done(20, 16, 0, 20)).toEqual({ status: 'win', winner: 1 });
+    expect(done(18, 18, 3, 5)).toEqual({ status: 'win', winner: 2 });
+    expect(done(18, 18, 4, 4)).toEqual({ status: 'draw' });
+  });
+
+  test('random auctions always finish after eight lots and stay valid', () => {
+    randomGames(auction, 60, (s) => {
+      expect(s.coins[1] + s.coins[2]).toBeLessThanOrEqual(2 * BUDGET);
+      expect(s.points[1] + s.points[2]).toBeLessThanOrEqual(36);
+    });
+  });
+
+  test('junk is not a state', () => {
+    const s = auction.setup(5);
+    expect(auction.isState(s)).toBe(true);
+    expect(auction.isState({ ...s, lots: [1, 1, 3, 4, 5, 6, 7, 8] })).toBe(false);
+    expect(auction.isState({ ...s, lots: s.lots.map(String) })).toBe(false);
+    expect(auction.isState({ ...s, coins: { 1: 99, 2: 20 } })).toBe(false);
+    expect(auction.isState({ ...s, bids: { 1: -1, 2: null } })).toBe(false);
+    expect(auction.isState(null)).toBe(false);
   });
 });
 
