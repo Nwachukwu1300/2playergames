@@ -2,6 +2,7 @@
 import { Game, load, Outcome, play, save, Seat } from '../../src/engine/core';
 import { auction, AuctionState, BUDGET, LOT_VALUES } from '../../src/engine/games/auction';
 import { LightState, lightVsShadow, MAX_PLY, N, trace } from '../../src/engine/games/lightVsShadow';
+import { around, DOOR, MAX_STEPS, monster, MonsterState, NEED } from '../../src/engine/games/monster';
 import { battleship as bs, BattleshipState, ShipPlacement } from '../../src/engine/games/battleship';
 import { chess, ChessState } from '../../src/engine/games/chess';
 import { checkers as ck, CheckersState, Piece, QUIET_LIMIT } from '../../src/engine/games/checkers';
@@ -483,6 +484,90 @@ describe('Light vs Shadow', () => {
 
   test('random games always end and stay valid', () => {
     randomGames(lightVsShadow, 60, (s) => expect(lightVsShadow.isState(s)).toBe(true));
+  });
+});
+
+describe("Don't Wake the Monster", () => {
+  // Row by row: 0-4, 5-9, ... DOOR is 22 (bottom middle).
+  const room = (o: Partial<MonsterState> = {}): MonsterState => ({
+    creaks: [17, 0, 4, 20, 24],
+    loot: [6, 8, 11, 13],
+    got: 0,
+    thief: DOOR,
+    noise: null,
+    steps: 0,
+    step: null,
+    pounce: null,
+    caught: false,
+    last: null,
+    ...o,
+  });
+  const go = (s: MonsterState, seat: 1 | 2, cell: number) => {
+    const r = play(monster, s, seat, cell);
+    if (!r.ok) throw new Error(r.error);
+    return r.state;
+  };
+
+  test('seed hides treasure away from the door and corners, same seed same room', () => {
+    for (const seed of [1, 2, 3, 99]) {
+      const s = monster.setup(seed);
+      expect(monster.isState(s)).toBe(true);
+      expect(new Set([...s.loot, ...s.creaks]).size).toBe(9);
+      for (const i of [...s.loot, ...s.creaks]) expect(around(DOOR)).not.toContain(i);
+      for (const i of s.loot) expect([0, 4, 20, 24]).not.toContain(i);
+    }
+    expect(monster.setup(5)).toEqual(monster.setup(5));
+  });
+
+  test('a quiet step leaves the monster asleep', () => {
+    const s = go(room(), 1, 21);
+    expect(s).toMatchObject({ thief: 21, noise: null, steps: 1 });
+    expect(monster.outcome(s)).toEqual({ status: 'playing', toMove: [1] });
+    expect(play(monster, s, 2, 21)).toEqual({ ok: false, error: 'not-your-turn' });
+  });
+
+  test('a creak tells the monster where; then a secret pounce on the right square catches', () => {
+    const s = go(room(), 1, 17);
+    expect(s.noise).toBe(17);
+    expect(monster.outcome(s)).toEqual({ status: 'playing', toMove: [1, 2] });
+    expect(play(monster, s, 2, 0)).toEqual({ ok: false, error: 'illegal-move' });
+    const caught = go(go(s, 2, 12), 1, 12);
+    expect(caught).toMatchObject({ caught: true, last: { pounce: 12, hit: true } });
+    expect(monster.outcome(caught)).toEqual({ status: 'win', winner: 2 });
+  });
+
+  test('a miss lets the thief go on; standing still is silent even on a creak', () => {
+    const s = go(go(go(room(), 1, 17), 1, 17), 2, 12);
+    expect(s).toMatchObject({ caught: false, thief: 17, noise: null, last: { pounce: 12, hit: false } });
+  });
+
+  test('grabbing treasure is noisy and the third one wins', () => {
+    const s = go(room({ thief: 12, got: 2, loot: [6, 13] }), 1, 13);
+    expect(s).toMatchObject({ got: 3, loot: [6], noise: 13 });
+    expect(monster.outcome(s)).toEqual({ status: 'win', winner: 1 });
+    expect(NEED).toBe(3);
+  });
+
+  test('dawn wakes the monster', () => {
+    expect(monster.outcome(room({ steps: MAX_STEPS }))).toEqual({ status: 'win', winner: 2 });
+  });
+
+  test('thief moves one square at most', () => {
+    expect(play(monster, room(), 1, 12)).toEqual({ ok: false, error: 'illegal-move' });
+    expect(monster.moves(room(), 1).sort()).toEqual([17, 21, 22, 23]);
+  });
+
+  test('monster never sees creaks, the thief or its step; thief never sees the pounce', () => {
+    const s = go(go(room(), 1, 17), 1, 12);
+    const mv = monster.view(s, 2);
+    expect(mv).toMatchObject({ creaks: [], thief: null, step: null, noise: 17, rivalIn: true });
+    const tv = monster.view(go(go(room(), 1, 17), 2, 16), 1);
+    expect(tv).toMatchObject({ pounce: null, rivalIn: true, thief: 17 });
+    expect(monster.view(room({ caught: true, thief: 3 }), 2)).toMatchObject({ thief: 3, creaks: [17, 0, 4, 20, 24] });
+  });
+
+  test('random games stay valid', () => {
+    randomGames(monster, 60, (s) => expect(monster.isState(s)).toBe(true));
   });
 });
 

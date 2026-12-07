@@ -1,6 +1,7 @@
 import { Game } from './core';
 import { auction, BUDGET } from './games/auction';
 import { lightVsShadow, MAX_PLY } from './games/lightVsShadow';
+import { MAX_STEPS, monster, NEED } from './games/monster';
 import { battleship } from './games/battleship';
 import { checkers } from './games/checkers';
 import { chess } from './games/chess';
@@ -31,6 +32,10 @@ export const playable = {
   light: {
     game: lightVsShadow,
     rules: `Take turns setting or flipping one mirror. Bend your beam into your rival's diamond before theirs reaches yours. Rocks stop light. ${MAX_PLY} mirrors with no hit is a draw.`,
+  },
+  monster: {
+    game: monster,
+    rules: `One sneaks, one sleeps. The thief needs ${NEED} treasures before dawn (${MAX_STEPS} steps). Creaky boards and grabbing treasure make noise; then the monster pounces while the thief steps, both in secret. Swap roles each round.`,
   },
   react: { game: reactionDuel, rules: 'Tap Ready, wait for GO, then tap faster than your rival. Tap too soon and you lose the round. First to 5.', firstTo: 5 },
 } satisfies Record<string, Entry>;

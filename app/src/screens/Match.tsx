@@ -8,6 +8,7 @@ import { ConnectionPill } from '../components/ConnectionPill';
 import { BoardProps } from '../boards/shared';
 import { AuctionBoard } from '../boards/AuctionBoard';
 import { LightBoard } from '../boards/LightBoard';
+import { MonsterBoard } from '../boards/MonsterBoard';
 import { BattleshipBoard } from '../boards/BattleshipBoard';
 import { C4Board } from '../boards/C4Board';
 import { CheckersBoard } from '../boards/CheckersBoard';
@@ -42,6 +43,7 @@ const boards: Record<PlayableId, ComponentType<BoardProps<any>>> = {
   react: ReactionBoard,
   auction: AuctionBoard,
   light: LightBoard,
+  monster: MonsterBoard,
 };
 
 /** How long a dropped rival gets before we call the connection lost (matches the joiner's own give-up time). */
