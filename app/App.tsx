@@ -7,12 +7,14 @@ import { Fredoka_600SemiBold, Fredoka_700Bold } from '@expo-google-fonts/fredoka
 import { Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold } from '@expo-google-fonts/nunito';
 import { PlayableId, playableIds } from './src/engine/registry';
 import { inviteCode } from './src/net/code';
+import { GameNightSetup, Night, nightSeating, NightResult } from './src/screens/GameNight';
 import { GamePage, Seating } from './src/screens/GamePage';
 import { Home } from './src/screens/Home';
 import { Lobby, LobbyMode } from './src/screens/Lobby';
 import { Match } from './src/screens/Match';
 import type { Net } from './src/net/local';
 import { Result } from './src/screens/Result';
+import { Stats } from './src/screens/Stats';
 import { History, loadHistory, MatchRecord, saveHistory } from './src/store/history';
 import { colors } from './src/theme/tokens';
 
@@ -20,8 +22,11 @@ type Route =
   | { name: 'home' }
   | { name: 'game'; id: PlayableId }
   | { name: 'lobby'; id: PlayableId; mode: LobbyMode; role: 'host' | 'join'; code?: string }
-  | { name: 'match'; id: PlayableId; seating: Seating; key: number; net?: Net }
-  | { name: 'result'; record: MatchRecord; seating: Seating; twoPhones: boolean };
+  | { name: 'match'; id: PlayableId; seating: Seating; key: number; net?: Net; night?: Night }
+  | { name: 'result'; record: MatchRecord; seating: Seating; twoPhones: boolean; night?: Night }
+  | { name: 'night' }
+  | { name: 'nightResult'; night: Night }
+  | { name: 'stats' };
 
 export default function App() {
   const [loaded] = useFonts({ Fredoka_600SemiBold, Fredoka_700Bold, Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold });
@@ -58,7 +63,7 @@ export default function App() {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (stack.length === 1) return false; // let Android close the app
       if (route.name === 'match') route.net?.stop();
-      if (route.name === 'result') home();
+      if (route.name === 'result' || route.name === 'nightResult') home();
       else back();
       return true;
     });
@@ -70,7 +75,23 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      {route.name === 'home' && <Home history={history} onOpen={(id) => push({ name: 'game', id })} onRename={(names) => update({ ...history, names })} />}
+      {route.name === 'home' && (
+        <Home
+          history={history}
+          onOpen={(id) => push({ name: 'game', id })}
+          onRename={(names) => update({ ...history, names })}
+          onNight={() => push({ name: 'night' })}
+          onStats={() => push({ name: 'stats' })}
+        />
+      )}
+      {route.name === 'stats' && <Stats history={history} onBack={back} />}
+      {route.name === 'night' && (
+        <GameNightSetup
+          onBack={back}
+          onStart={(games) => push({ name: 'match', id: games[0], seating: nightSeating(games[0]), key: Date.now(), night: { id: Date.now(), games, at: 0 } })}
+        />
+      )}
+      {route.name === 'nightResult' && <NightResult night={route.night} history={history} onHome={home} />}
       {route.name === 'game' && (
         <GamePage
           id={route.id}
@@ -103,11 +124,13 @@ export default function App() {
             route.net?.stop();
             back();
           }}
-          onFinish={(record) => {
+          onFinish={(finished) => {
             route.net?.stop();
+            const { night } = route;
+            const record = night ? { ...finished, night: { id: night.id, of: night.games.length } } : finished;
             update({ ...history, matches: [...history.matches, record] });
             // Replace the match with its result, so back from the result never re-enters a finished match.
-            setStack((s) => [...s.slice(0, -1), { name: 'result', record, seating: route.seating, twoPhones: !!route.net }]);
+            setStack((s) => [...s.slice(0, -1), { name: 'result', record, seating: route.seating, twoPhones: !!route.net, night }]);
           }}
         />
       )}
@@ -115,13 +138,22 @@ export default function App() {
         <Result
           record={route.record}
           history={history}
+          night={route.night}
           onHome={home}
           // shortcut: a two phone rematch goes back to the game page to host or join again; keep the room open for a one tap rematch later.
-          onRematch={() =>
-            route.twoPhones
-              ? setStack([{ name: 'home' }, { name: 'game', id: route.record.game }])
-              : setStack((s) => [...s.slice(0, -1), { name: 'match', id: route.record.game, seating: route.seating, key: Date.now() }])
-          }
+          onRematch={() => {
+            const { night } = route;
+            if (night) {
+              const next = night.games[night.at + 1];
+              const to: Route = next
+                ? { name: 'match', id: next, seating: nightSeating(next), key: Date.now(), night: { ...night, at: night.at + 1 } }
+                : { name: 'nightResult', night };
+              setStack((s) => [...s.slice(0, -1), to]);
+              return;
+            }
+            if (route.twoPhones) setStack([{ name: 'home' }, { name: 'game', id: route.record.game }]);
+            else setStack((s) => [...s.slice(0, -1), { name: 'match', id: route.record.game, seating: route.seating, key: Date.now() }]);
+          }}
         />
       )}
     </SafeAreaProvider>

@@ -42,6 +42,7 @@ export const playable = {
     game: bomb,
     rules: `Play together. One of you holds the bomb, the other reads the manual; neither can solve it alone. Clear the wires, symbols and code dial in ${LIMIT_S / 60} minutes. Three mistakes and it blows.`,
     firstTo: 1,
+    team: true,
   },
   react: { game: reactionDuel, rules: 'Tap Ready, wait for GO, then tap faster than your rival. Tap too soon and you lose the round. First to 5.', firstTo: 5 },
 } satisfies Record<string, Entry>;
@@ -53,6 +54,8 @@ type Entry = {
   firstTo?: number;
   /** false when both players can't share a view of the board (hidden boards), so a shared phone uses pass and play only. */
   faceToFace?: false;
+  /** Cooperative: both win or lose together, so it has no winner to count in a Game Night. */
+  team?: true;
 };
 
 export type PlayableId = keyof typeof playable;
@@ -60,5 +63,6 @@ export const playableIds = Object.keys(playable) as PlayableId[];
 const entry = (id: PlayableId): Entry => playable[id];
 export const firstToOf = (id: PlayableId) => entry(id).firstTo ?? FIRST_TO;
 export const faceToFaceOk = (id: PlayableId) => entry(id).faceToFace !== false;
+export const teamGame = (id: PlayableId) => entry(id).team === true;
 /** Real-time games need both players on the screen at once, so a shared phone can't pass and play. */
 export const passOk = (id: PlayableId) => !isRealtime(entry(id).game);
