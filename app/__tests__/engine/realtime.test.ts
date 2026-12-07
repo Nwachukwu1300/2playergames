@@ -3,6 +3,7 @@ import { Seat } from '../../src/engine/core';
 import { airHockey, GOAL_W, GOALS, half, HockeyState, MALLET_R, PUCK_R } from '../../src/engine/games/airHockey';
 import { BALL_R, face, H, PADDLE_W, pong, PongState, POINTS, W } from '../../src/engine/games/pong';
 import { DuelInput, DuelState, HUMAN_MS, reactionDuel as duel } from '../../src/engine/games/reactionDuel';
+import { bomb, BombInput, BombState, dialDigit, LIMIT_S, pressOrder, wireToCut } from '../../src/engine/games/bomb';
 import { rand, RealtimeGame } from '../../src/engine/realtime';
 
 /** Plays a game to the end with seeded random inputs that change now and then, calling `check` on every tick. */
@@ -261,5 +262,85 @@ describe('Reaction Duel', () => {
     expect(duel.isState(JSON.parse(JSON.stringify(s)))).toBe(true);
     expect(duel.isState({ phase: 'nap' })).toBe(false);
     expect(duel.step(s, { 1: 'ready', 2: 'ready' })).toBe(s); // decided rounds stay decided
+  });
+});
+
+describe('Bomb Defusal', () => {
+  // Serial ends 3 (odd); no red wire, so the manual says cut the second wire.
+  const base = (o: Partial<BombState> = {}): BombState => ({
+    ...bomb.setup(1),
+    started: true,
+    serial: 'AB-123',
+    wires: ['blue', 'yellow', 'white', 'black'],
+    symbols: [0, 1, 2, 3], // ★7 ●2 ▲5 ■1, so press 3, 1, 2, 0
+    word: 0, // PLUM = 4, +1 for the odd serial
+    ...o,
+  });
+  let n = 0;
+  const act = (s: BombState, a: BombInput['a'], other: BombInput | null = null) => bomb.step(s, { 1: { n: ++n, a }, 2: other });
+
+  test('wire rules, first that fits', () => {
+    const w = (wires: BombState['wires'], serial = 'AB-123') => wireToCut({ wires, serial });
+    expect(w(['blue', 'yellow', 'white', 'black'])).toBe(1);
+    expect(w(['red', 'blue', 'black', 'white'])).toBe(3);
+    expect(w(['red', 'blue', 'blue', 'black'])).toBe(2);
+    expect(w(['red', 'yellow', 'black', 'black'], 'AB-124')).toBe(2);
+    expect(w(['red', 'yellow', 'black', 'black'])).toBe(0);
+    expect(pressOrder(base())).toEqual([3, 1, 2, 0]);
+    expect(dialDigit(base())).toBe(5);
+    expect(dialDigit(base({ word: 1, serial: 'AB-121' }))).toBe(0); // FROG = 9, +1 wraps
+  });
+
+  test('all three modules solved: both win', () => {
+    let s = base();
+    s = act(s, { cut: 1 });
+    for (const i of [3, 1, 2, 0]) s = act(s, { press: i });
+    expect(bomb.outcome(s).status).toBe('playing');
+    s = act(s, { dial: 5 });
+    expect(bomb.outcome(s)).toEqual({ status: 'team', won: true });
+    expect(bomb.step(s, { 1: { n: ++n, a: { cut: 0 } }, 2: null })).toBe(s);
+  });
+
+  test('mistakes are strikes; three and it blows', () => {
+    let s = act(base(), { cut: 0 });
+    expect(s.strikes).toBe(1);
+    s = act(act(s, { press: 3 }), { press: 0 });
+    expect(s).toMatchObject({ strikes: 2, pressed: 0 });
+    s = act(s, { dial: 4 });
+    expect(bomb.outcome(s)).toEqual({ status: 'team', won: false });
+  });
+
+  test('an input seen every tick acts once', () => {
+    const i: BombInput = { n: 1, a: { cut: 0 } };
+    let s = base();
+    for (let k = 0; k < 5; k++) s = bomb.step(s, { 1: i, 2: null });
+    expect(s).toMatchObject({ strikes: 1, cuts: [0], seen: 1, tick: 5 });
+  });
+
+  test('the clock waits for Start, then runs out', () => {
+    let s = bomb.setup(2);
+    s = bomb.step(s, { 1: null, 2: null });
+    expect(s.tick).toBe(0);
+    s = bomb.step(s, { 1: { n: 1, a: 'start' }, 2: null });
+    expect(s).toMatchObject({ started: true, tick: 1 });
+    expect(bomb.outcome({ ...s, tick: LIMIT_S * bomb.hz })).toEqual({ status: 'team', won: false });
+  });
+
+  test('the manual reader never sees the bomb, and seat 2 cannot act', () => {
+    const s = base();
+    expect(bomb.view(s, 2)).toEqual({ started: true, tick: s.tick, strikes: 0, done: [false, false, false] });
+    expect(bomb.step(s, { 1: null, 2: { n: 1, a: { cut: 0 } } }).strikes).toBe(0);
+  });
+
+  test('input from another phone is cleaned', () => {
+    expect(bomb.input({ n: 2, a: { cut: 1, press: 9 } })).toEqual({ n: 2, a: { cut: 1 } });
+    expect(bomb.input({ n: 2, a: { cut: 4 } })).toBeNull();
+    expect(bomb.input({ n: 0, a: 'start' })).toBeNull();
+    expect(bomb.input({ n: 1.5, a: 'start' })).toBeNull();
+    expect(bomb.input('start')).toBeNull();
+  });
+
+  test('every seed makes a valid bomb', () => {
+    for (let seed = 1; seed < 50; seed++) expect(bomb.isState(bomb.setup(seed))).toBe(true);
   });
 });

@@ -6,7 +6,9 @@ export type Outcome =
   /** `toMove` is a list so simultaneous games (Rock Paper Scissors) fit the same shape. */
   | { status: 'playing'; toMove: Seat[] }
   | { status: 'win'; winner: Seat }
-  | { status: 'draw' };
+  | { status: 'draw' }
+  /** Cooperative games (Bomb Defusal): both players win or lose together, and that ends the match. */
+  | { status: 'team'; won: boolean };
 
 /**
  * Every game implements this. State, moves and views must be plain JSON data,
@@ -16,7 +18,8 @@ export interface Game<S, M, V = S> {
   id: string;
   /** Bump when the state shape changes, so old saves are rejected instead of misread. */
   version: number;
-  setup(): S;
+  /** `seed` shuffles a round's random parts (a deck, a bomb). Games without any ignore it. */
+  setup(seed?: number): S;
   /** Every legal move for this seat right now. Empty when it is not their turn. */
   moves(state: S, seat: Seat): M[];
   /** Only called with a move from `moves`. Must not mutate `state`. */

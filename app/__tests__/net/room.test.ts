@@ -102,6 +102,15 @@ describe('Room', () => {
     expect(room.snapshot(2).state).toEqual({ mine: 'paper', theirs: 'rock', rivalLockedIn: true });
   });
 
+  it('never shows an Auction bid to the rival before both are in', () => {
+    const room = fullRoom('auction');
+    room.move(1, 'p1', 13);
+    expect(JSON.stringify(room.snapshot(2))).not.toContain('13');
+    expect(room.snapshot(2).state).toMatchObject({ mine: null, rivalIn: true });
+    room.move(2, 'p2', 4);
+    expect(room.snapshot(2).state).toMatchObject({ last: { bids: { 1: 13, 2: 4 }, winner: 1 }, mine: null });
+  });
+
   it('gives a returning token its seat back and turns away a third phone', () => {
     const room = fullRoom('ttt');
     expect(room.join('guest-token', 'Bo again')).toBe(2);

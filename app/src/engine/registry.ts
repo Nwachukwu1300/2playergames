@@ -1,4 +1,8 @@
 import { Game } from './core';
+import { auction, BUDGET } from './games/auction';
+import { bomb, LIMIT_S } from './games/bomb';
+import { lightVsShadow, MAX_PLY } from './games/lightVsShadow';
+import { MAX_STEPS, monster, NEED } from './games/monster';
 import { battleship } from './games/battleship';
 import { checkers } from './games/checkers';
 import { chess } from './games/chess';
@@ -25,6 +29,20 @@ export const playable = {
   territory: { game: territory, rules: 'Place tiles. Surround a rival group to flip it. Most tiles after 20 each wins.' },
   pong: { game: pong, rules: 'Slide your paddle to bounce the ball back. First to 7 points wins.', firstTo: 1 },
   hockey: { game: airHockey, rules: 'Drag your mallet to hit the puck into the far goal. First to 7 goals wins.', firstTo: 1 },
+  auction: { game: auction, rules: `Eight lots worth 1 to 8 points. You each get ${BUDGET} coins. Bid in secret; the higher bid pays and takes the lot, a tie sells nothing. Most points wins.`, firstTo: 1 },
+  light: {
+    game: lightVsShadow,
+    rules: `Take turns setting or flipping one mirror. Bend your beam into your rival's diamond before theirs reaches yours. Rocks stop light. ${MAX_PLY} mirrors with no hit is a draw.`,
+  },
+  monster: {
+    game: monster,
+    rules: `One sneaks, one sleeps. The thief needs ${NEED} treasures before dawn (${MAX_STEPS} steps). Creaky boards and grabbing treasure make noise; then the monster pounces while the thief steps, both in secret. Swap roles each round.`,
+  },
+  bomb: {
+    game: bomb,
+    rules: `Play together. One of you holds the bomb, the other reads the manual; neither can solve it alone. Clear the wires, symbols and code dial in ${LIMIT_S / 60} minutes. Three mistakes and it blows.`,
+    firstTo: 1,
+  },
   react: { game: reactionDuel, rules: 'Tap Ready, wait for GO, then tap faster than your rival. Tap too soon and you lose the round. First to 5.', firstTo: 5 },
 } satisfies Record<string, Entry>;
 
