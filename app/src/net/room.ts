@@ -65,7 +65,7 @@ export type Snapshot = {
 export type MoveError = 'duplicate' | 'game-over' | 'not-your-turn' | 'illegal-move' | 'not-joined';
 
 export class Room {
-  /** `random` seeds each real-time round. */
+  /** `random` seeds each round. */
   constructor(
     public data: RoomData,
     private random = Math.random,
@@ -91,11 +91,8 @@ export class Room {
   private fresh() {
     const d = this.data;
     const g = this.game;
-    if (!isRealtime(g)) {
-      d.state = g.setup();
-      return;
-    }
     d.state = g.setup(Math.floor(this.random() * 2 ** 31));
+    if (!isRealtime(g)) return;
     d.rt = { tick: 0, held: [null, null], heldAt: [-1, -1], queue: [{}, {}], slack: [null, null], stamp: [-1, -1], lag: [0, 0] };
   }
 

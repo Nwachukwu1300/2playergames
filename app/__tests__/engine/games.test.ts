@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import { Game, load, Outcome, play, save, Seat } from '../../src/engine/core';
+import { auction, AuctionState, BUDGET, LOT_VALUES } from '../../src/engine/games/auction';
 import { battleship as bs, BattleshipState, ShipPlacement } from '../../src/engine/games/battleship';
 import { chess, ChessState } from '../../src/engine/games/chess';
 import { checkers as ck, CheckersState, Piece, QUIET_LIMIT } from '../../src/engine/games/checkers';
@@ -420,6 +421,85 @@ describe('Battleship', () => {
       if (!r.ok) throw new Error(r.error);
       s = r.state;
     }
+  });
+});
+
+describe('The Auction', () => {
+  /** Plays whole lots: each pair is [seat 1 bid, seat 2 bid]. */
+  const bids = (pairs: [number, number][], s = auction.setup(5)) =>
+    pairs.reduce((st, [a, b]) => {
+      const r1 = play(auction, st, 1, a);
+      if (!r1.ok) throw new Error(r1.error);
+      const r2 = play(auction, r1.state, 2, b);
+      if (!r2.ok) throw new Error(r2.error);
+      return r2.state;
+    }, s);
+
+  test('the seed shuffles the lots, and the same seed gives the same order', () => {
+    const a = auction.setup(1).lots;
+    expect([...a].sort((x, y) => x - y)).toEqual(LOT_VALUES);
+    expect(auction.setup(1).lots).toEqual(a);
+    expect(new Set([2, 3, 4, 5, 6].map((seed) => auction.setup(seed).lots.join())).size).toBeGreaterThan(1);
+  });
+
+  test('both bid at once; the higher bid pays and takes the lot', () => {
+    const s0 = auction.setup(5);
+    expect(auction.outcome(s0)).toEqual({ status: 'playing', toMove: [1, 2] });
+    const s = bids([[3, 5]], s0);
+    expect(s.coins).toEqual({ 1: BUDGET, 2: BUDGET - 5 });
+    expect(s.points).toEqual({ 1: 0, 2: s0.lots[0] });
+    expect(s.lot).toBe(1);
+    expect(s.last).toEqual({ bids: { 1: 3, 2: 5 }, winner: 2 });
+  });
+
+  test('a tie sells nothing and costs nothing', () => {
+    const s = bids([[4, 4]]);
+    expect(s.coins).toEqual({ 1: BUDGET, 2: BUDGET });
+    expect(s.points).toEqual({ 1: 0, 2: 0 });
+    expect(s.last?.winner).toBeNull();
+  });
+
+  test('you cannot bid more than you have, or bid twice', () => {
+    const s = bids([[BUDGET, 0]]);
+    expect(auction.moves(s, 1)).toEqual([0]);
+    expect(play(auction, s, 1, 1)).toEqual({ ok: false, error: 'illegal-move' });
+    const r = play(auction, s, 2, 2);
+    if (!r.ok) throw new Error();
+    expect(play(auction, r.state, 2, 3)).toEqual({ ok: false, error: 'not-your-turn' });
+  });
+
+  test('the rival bid stays hidden until the lot is sold', () => {
+    const r = play(auction, auction.setup(5), 1, 7);
+    if (!r.ok) throw new Error();
+    expect(auction.view(r.state, 2)).toMatchObject({ mine: null, rivalIn: true });
+    expect(auction.view(r.state, 2)).not.toHaveProperty('bids');
+    expect(auction.view(r.state, 1)).toMatchObject({ mine: 7, rivalIn: false });
+  });
+
+  test('most points wins, then most coins left, else a draw', () => {
+    const s0 = auction.setup(5);
+    const end = (lots: number[]): AuctionState => ({ ...s0, lots, lot: lots.length });
+    const done = (p1: number, p2: number, c1: number, c2: number) => auction.outcome({ ...end(s0.lots), points: { 1: p1, 2: p2 }, coins: { 1: c1, 2: c2 } });
+    expect(done(20, 16, 0, 20)).toEqual({ status: 'win', winner: 1 });
+    expect(done(18, 18, 3, 5)).toEqual({ status: 'win', winner: 2 });
+    expect(done(18, 18, 4, 4)).toEqual({ status: 'draw' });
+  });
+
+  test('random auctions always finish after eight lots and stay valid', () => {
+    randomGames(auction, 60, (s) => {
+      expect(s.coins[1] + s.coins[2]).toBeLessThanOrEqual(2 * BUDGET);
+      expect(s.points[1] + s.points[2]).toBeLessThanOrEqual(36);
+    });
+  });
+
+  test('junk is not a state', () => {
+    const s = auction.setup(5);
+    expect(auction.isState(s)).toBe(true);
+    expect(auction.isState({ ...s, lots: [1, 1, 3, 4, 5, 6, 7, 8] })).toBe(false);
+    expect(auction.isState({ ...s, lots: s.lots.map(String) })).toBe(false);
+    expect(auction.isState({ ...s, coins: { 1: 99, 2: 20 } })).toBe(false);
+    expect(auction.isState({ ...s, bids: { 1: -1, 2: null } })).toBe(false);
+    expect(auction.isState(null)).toBe(false);
   });
 });
 

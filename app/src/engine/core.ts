@@ -16,7 +16,8 @@ export interface Game<S, M, V = S> {
   id: string;
   /** Bump when the state shape changes, so old saves are rejected instead of misread. */
   version: number;
-  setup(): S;
+  /** `seed` shuffles a round's random parts (a deck, a bomb). Games without any ignore it. */
+  setup(seed?: number): S;
   /** Every legal move for this seat right now. Empty when it is not their turn. */
   moves(state: S, seat: Seat): M[];
   /** Only called with a move from `moves`. Must not mutate `state`. */

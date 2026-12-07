@@ -6,6 +6,7 @@ import { Button, IconButton } from '../components/Button';
 import { Avatar } from '../components/RivalryCard';
 import { ConnectionPill } from '../components/ConnectionPill';
 import { BoardProps } from '../boards/shared';
+import { AuctionBoard } from '../boards/AuctionBoard';
 import { BattleshipBoard } from '../boards/BattleshipBoard';
 import { C4Board } from '../boards/C4Board';
 import { CheckersBoard } from '../boards/CheckersBoard';
@@ -38,6 +39,7 @@ const boards: Record<PlayableId, ComponentType<BoardProps<any>>> = {
   pong: PongBoard,
   hockey: HockeyBoard,
   react: ReactionBoard,
+  auction: AuctionBoard,
 };
 
 /** How long a dropped rival gets before we call the connection lost (matches the joiner's own give-up time). */

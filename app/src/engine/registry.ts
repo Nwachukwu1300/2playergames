@@ -1,4 +1,5 @@
 import { Game } from './core';
+import { auction, BUDGET } from './games/auction';
 import { battleship } from './games/battleship';
 import { checkers } from './games/checkers';
 import { chess } from './games/chess';
@@ -25,6 +26,7 @@ export const playable = {
   territory: { game: territory, rules: 'Place tiles. Surround a rival group to flip it. Most tiles after 20 each wins.' },
   pong: { game: pong, rules: 'Slide your paddle to bounce the ball back. First to 7 points wins.', firstTo: 1 },
   hockey: { game: airHockey, rules: 'Drag your mallet to hit the puck into the far goal. First to 7 goals wins.', firstTo: 1 },
+  auction: { game: auction, rules: `Eight lots worth 1 to 8 points. You each get ${BUDGET} coins. Bid in secret; the higher bid pays and takes the lot, a tie sells nothing. Most points wins.`, firstTo: 1 },
   react: { game: reactionDuel, rules: 'Tap Ready, wait for GO, then tap faster than your rival. Tap too soon and you lose the round. First to 5.', firstTo: 5 },
 } satisfies Record<string, Entry>;
 
