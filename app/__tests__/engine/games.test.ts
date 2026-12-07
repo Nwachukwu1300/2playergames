@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { Game, load, Outcome, play, save, Seat } from '../../src/engine/core';
 import { auction, AuctionState, BUDGET, LOT_VALUES } from '../../src/engine/games/auction';
+import { LightState, lightVsShadow, MAX_PLY, N, trace } from '../../src/engine/games/lightVsShadow';
 import { battleship as bs, BattleshipState, ShipPlacement } from '../../src/engine/games/battleship';
 import { chess, ChessState } from '../../src/engine/games/chess';
 import { checkers as ck, CheckersState, Piece, QUIET_LIMIT } from '../../src/engine/games/checkers';
@@ -421,6 +422,67 @@ describe('Battleship', () => {
       if (!r.ok) throw new Error(r.error);
       s = r.state;
     }
+  });
+});
+
+describe('Light vs Shadow', () => {
+  const at = (r: number, c: number) => r * N + c;
+  /** An empty board with these mirrors, `turn` to move next. */
+  const board = (mirrors: [number, number, '/' | '\\'][], turn: 1 | 2 = 1): LightState => {
+    const cells: LightState['cells'] = Array(N * N).fill(null);
+    for (const [r, c, m] of mirrors) cells[at(r, c)] = m;
+    return { cells, turn, ply: turn === 1 ? 2 : 1 };
+  };
+
+  test('the seed places three pairs of rocks, mirrored through the centre, away from the lamps and crystals', () => {
+    for (const seed of [1, 2, 99, 12345]) {
+      const s = lightVsShadow.setup(seed);
+      const rocks = s.cells.flatMap((x, i) => (x === '#' ? [i] : []));
+      expect(rocks).toHaveLength(6);
+      for (const i of rocks) {
+        expect(s.cells[N * N - 1 - i]).toBe('#');
+        expect(Math.floor(i / N)).toBeGreaterThan(0);
+        expect(Math.floor(i / N)).toBeLessThan(N - 1);
+      }
+      expect(lightVsShadow.outcome(s)).toEqual({ status: 'playing', toMove: [1] });
+    }
+    expect(lightVsShadow.setup(5)).toEqual(lightVsShadow.setup(5));
+  });
+
+  test('two mirrors bend the beam into the rival crystal', () => {
+    expect(trace(board([[3, 1, '/']]).cells, 1).hit).toBe(false);
+    const s = board([[3, 1, '/'], [3, 2, '/']], 2);
+    expect(trace(s.cells, 1).points).toEqual([[N, 1], [3, 1], [3, 2], [-1, 2]]);
+    expect(lightVsShadow.outcome(s)).toEqual({ status: 'win', winner: 1 });
+  });
+
+  test('a rock stops the beam', () => {
+    const s = board([[3, 1, '/']]);
+    s.cells[at(3, 2)] = '#';
+    expect(trace(s.cells, 1)).toEqual({ points: [[N, 1], [3, 1], [3, 2]], hit: false });
+  });
+
+  test('when both crystals are lit, the player who just moved wins', () => {
+    const both: [number, number, '/' | '\\'][] = [[3, 1, '/'], [3, 2, '/'], [4, 5, '/'], [4, 4, '/']];
+    expect(lightVsShadow.outcome(board(both, 1))).toEqual({ status: 'win', winner: 2 });
+    expect(lightVsShadow.outcome(board(both, 2))).toEqual({ status: 'win', winner: 1 });
+  });
+
+  test('set an empty square or flip a mirror; rocks and no-op moves are refused', () => {
+    const s = board([[0, 0, '/']]);
+    s.cells[at(2, 2)] = '#';
+    expect(play(lightVsShadow, s, 1, { cell: at(0, 0), mirror: '\\' })).toMatchObject({ ok: true });
+    expect(play(lightVsShadow, s, 1, { cell: at(0, 0), mirror: '/' })).toEqual({ ok: false, error: 'illegal-move' });
+    expect(play(lightVsShadow, s, 1, { cell: at(2, 2), mirror: '/' })).toEqual({ ok: false, error: 'illegal-move' });
+    expect(play(lightVsShadow, s, 2, { cell: at(1, 1), mirror: '/' })).toEqual({ ok: false, error: 'not-your-turn' });
+  });
+
+  test(`${MAX_PLY} mirrors with no hit is a draw`, () => {
+    expect(lightVsShadow.outcome({ ...board([]), ply: MAX_PLY })).toEqual({ status: 'draw' });
+  });
+
+  test('random games always end and stay valid', () => {
+    randomGames(lightVsShadow, 60, (s) => expect(lightVsShadow.isState(s)).toBe(true));
   });
 });
 

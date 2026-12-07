@@ -1,5 +1,6 @@
 import { Game } from './core';
 import { auction, BUDGET } from './games/auction';
+import { lightVsShadow, MAX_PLY } from './games/lightVsShadow';
 import { battleship } from './games/battleship';
 import { checkers } from './games/checkers';
 import { chess } from './games/chess';
@@ -27,6 +28,10 @@ export const playable = {
   pong: { game: pong, rules: 'Slide your paddle to bounce the ball back. First to 7 points wins.', firstTo: 1 },
   hockey: { game: airHockey, rules: 'Drag your mallet to hit the puck into the far goal. First to 7 goals wins.', firstTo: 1 },
   auction: { game: auction, rules: `Eight lots worth 1 to 8 points. You each get ${BUDGET} coins. Bid in secret; the higher bid pays and takes the lot, a tie sells nothing. Most points wins.`, firstTo: 1 },
+  light: {
+    game: lightVsShadow,
+    rules: `Take turns setting or flipping one mirror. Bend your beam into your rival's diamond before theirs reaches yours. Rocks stop light. ${MAX_PLY} mirrors with no hit is a draw.`,
+  },
   react: { game: reactionDuel, rules: 'Tap Ready, wait for GO, then tap faster than your rival. Tap too soon and you lose the round. First to 5.', firstTo: 5 },
 } satisfies Record<string, Entry>;
 
