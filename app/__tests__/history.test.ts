@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { emptyHistory, History, MatchRecord, parseHistory, rivalry } from '../src/store/history';
+import { emptyHistory, History, MatchRecord, parseHistory, rivalry, teamRecord } from '../src/store/history';
 
 let t = 0;
 const m = (p1: string, p2: string, winner: 1 | 2, game: MatchRecord['game'] = 'c4'): MatchRecord => ({
@@ -47,5 +47,17 @@ describe('parseHistory', () => {
     const good = m('Sam', 'Alex', 1);
     const text = JSON.stringify({ names: ['Sam', 'Alex'], matches: [good, { game: 'chess' }, { ...good, winner: 3 }, null] });
     expect(parseHistory(text).matches).toEqual([good]);
+  });
+});
+
+describe('team games', () => {
+  const team = (p1: string, p2: string, won: boolean): MatchRecord => ({ game: 'bomb', p1, p2, team: won, wins: [0, 0], moves: 0, ms: 1000, at: ++t });
+
+  test('count together, stay out of the rivalry, and survive a reload', () => {
+    const hist = h(m('Sam', 'Alex', 1), team('Sam', 'Alex', true), team('Alex', 'Sam', false), team('Sam', 'Bo', true));
+    expect(teamRecord(hist, 'Sam', 'Alex', 'bomb')).toEqual([1, 2]);
+    expect(rivalry(hist, 'Sam', 'Alex')).toEqual({ score: [1, 0], streak: { player: 1, count: 1 } });
+    expect(parseHistory(JSON.stringify(hist)).matches).toHaveLength(4);
+    expect(parseHistory(JSON.stringify(h({ ...team('A', 'B', true), team: 'yes' } as never))).matches).toHaveLength(0);
   });
 });

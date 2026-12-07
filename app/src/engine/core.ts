@@ -6,7 +6,9 @@ export type Outcome =
   /** `toMove` is a list so simultaneous games (Rock Paper Scissors) fit the same shape. */
   | { status: 'playing'; toMove: Seat[] }
   | { status: 'win'; winner: Seat }
-  | { status: 'draw' };
+  | { status: 'draw' }
+  /** Cooperative games (Bomb Defusal): both players win or lose together, and that ends the match. */
+  | { status: 'team'; won: boolean };
 
 /**
  * Every game implements this. State, moves and views must be plain JSON data,

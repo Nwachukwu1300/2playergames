@@ -7,13 +7,16 @@ export type MatchRecord = {
   game: PlayableId;
   p1: string;
   p2: string;
-  winner: Seat;
   /** Round wins, indexed like p1/p2. */
   wins: [number, number];
   moves: number;
   ms: number;
   at: number;
-};
+} & (
+  | { winner: Seat; team?: undefined }
+  /** A cooperative game: both won (true) or both lost. Kept out of the rivalry. */
+  | { team: boolean; winner?: undefined }
+);
 
 export type History = { names: [string, string]; matches: MatchRecord[] };
 
@@ -25,7 +28,7 @@ const isRecord = (m: any): m is MatchRecord =>
   m.game in playable &&
   typeof m.p1 === 'string' &&
   typeof m.p2 === 'string' &&
-  (m.winner === 1 || m.winner === 2) &&
+  (m.winner === 1 || m.winner === 2 || (m.winner === undefined && typeof m.team === 'boolean')) &&
   Array.isArray(m.wins) &&
   m.wins.length === 2 &&
   m.wins.every(Number.isFinite) &&
@@ -63,11 +66,18 @@ function between(h: History, a: string, b: string, game?: PlayableId) {
   return h.matches
     .filter((m) => (game ? m.game === game : true))
     .flatMap((m) => {
+      if (m.winner === undefined) return [];
       const winnerName = m.winner === 1 ? m.p1 : m.p2;
       if ((same(m.p1, a) && same(m.p2, b)) || (same(m.p1, b) && same(m.p2, a))) return [{ ...m, winnerName }];
       return [];
     })
     .sort((x, y) => x.at - y.at);
+}
+
+/** Cooperative games this pair played together: [won, played]. */
+export function teamRecord(h: History, a: string, b: string, game: PlayableId): [number, number] {
+  const ms = h.matches.filter((m) => m.game === game && m.team !== undefined && ((same(m.p1, a) && same(m.p2, b)) || (same(m.p1, b) && same(m.p2, a))));
+  return [ms.filter((m) => m.team).length, ms.length];
 }
 
 export type Rivalry = { score: [number, number]; streak: { player: Seat; count: number } | null };

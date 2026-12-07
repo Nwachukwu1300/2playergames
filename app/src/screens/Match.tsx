@@ -7,6 +7,7 @@ import { Avatar } from '../components/RivalryCard';
 import { ConnectionPill } from '../components/ConnectionPill';
 import { BoardProps } from '../boards/shared';
 import { AuctionBoard } from '../boards/AuctionBoard';
+import { BombBoard } from '../boards/BombBoard';
 import { LightBoard } from '../boards/LightBoard';
 import { MonsterBoard } from '../boards/MonsterBoard';
 import { BattleshipBoard } from '../boards/BattleshipBoard';
@@ -44,6 +45,7 @@ const boards: Record<PlayableId, ComponentType<BoardProps<any>>> = {
   auction: AuctionBoard,
   light: LightBoard,
   monster: MonsterBoard,
+  bomb: BombBoard,
 };
 
 /** How long a dropped rival gets before we call the connection lost (matches the joiner's own give-up time). */
@@ -105,11 +107,16 @@ export function Match({
       onFinish({ game: snap.game, p1: names[0], p2: names[1], winner: champ, wins: after.wins, moves: snap.moves, ms: Date.now() - started, at: Date.now() });
       return;
     }
+    if (outcome.status === 'team') {
+      onFinish({ game: snap.game, p1: names[0], p2: names[1], team: outcome.won, wins: [0, 0], moves: snap.moves, ms: Date.now() - started, at: Date.now() });
+      return;
+    }
     session.next();
   };
 
   const status = (p: Player): string => {
     if (outcome.status === 'draw') return 'Draw!';
+    if (outcome.status === 'team') return outcome.won ? 'Defused!' : 'Boom!';
     if (outcome.status === 'win') return playerInSeat(match, outcome.winner) === p ? 'Round won!' : 'Round lost';
     if (session.rt) return 'Playing';
     const toMove = outcome.toMove.includes(seatOfPlayer(match, p));
@@ -135,6 +142,8 @@ export function Match({
       ? `${names[playerInSeat(match, outcome.winner) - 1]} takes round ${match.round}!`
       : outcome.status === 'draw'
         ? 'Draw. Replay the round!'
+        : outcome.status === 'team'
+          ? outcome.won ? 'You did it together!' : 'You both lose.'
         : firstTo === 1
           ? 'One game decides it'
           : `Round ${match.round} · first to ${firstTo}`;

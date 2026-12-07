@@ -136,7 +136,7 @@ export class Room {
     const o = this.game.outcome(d.state);
     if (o.status === 'playing' || round !== d.match.round) return false;
     const after = recordRound(d.match, o);
-    d.match = matchWinner(after, firstToOf(d.game)) ? newMatch() : after;
+    d.match = matchWinner(after, firstToOf(d.game)) || o.status === 'team' ? newMatch() : after;
     this.fresh();
     return true;
   }

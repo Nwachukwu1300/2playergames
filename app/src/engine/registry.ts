@@ -1,5 +1,6 @@
 import { Game } from './core';
 import { auction, BUDGET } from './games/auction';
+import { bomb, LIMIT_S } from './games/bomb';
 import { lightVsShadow, MAX_PLY } from './games/lightVsShadow';
 import { MAX_STEPS, monster, NEED } from './games/monster';
 import { battleship } from './games/battleship';
@@ -36,6 +37,11 @@ export const playable = {
   monster: {
     game: monster,
     rules: `One sneaks, one sleeps. The thief needs ${NEED} treasures before dawn (${MAX_STEPS} steps). Creaky boards and grabbing treasure make noise; then the monster pounces while the thief steps, both in secret. Swap roles each round.`,
+  },
+  bomb: {
+    game: bomb,
+    rules: `Play together. One of you holds the bomb, the other reads the manual; neither can solve it alone. Clear the wires, symbols and code dial in ${LIMIT_S / 60} minutes. Three mistakes and it blows.`,
+    firstTo: 1,
   },
   react: { game: reactionDuel, rules: 'Tap Ready, wait for GO, then tap faster than your rival. Tap too soon and you lose the round. First to 5.', firstTo: 5 },
 } satisfies Record<string, Entry>;
