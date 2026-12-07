@@ -97,7 +97,7 @@ export function LightBoard({ state, outcome, me, playerOf, onMove, size }: Board
         ))}
       </View>
       <Text style={{ fontFamily: fonts.body, color: colors.muted, fontSize: 13, textAlign: 'center' }}>
-        Tap a square to set a mirror, or a mirror to flip it. Bend your beam into the rival's diamond.
+        Tap a square to set a mirror, or a mirror to flip it. Bend your beam into the rival&apos;s diamond.
       </Text>
     </View>
   );
