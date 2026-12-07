@@ -14,10 +14,14 @@ export function Home({
   history,
   onOpen,
   onRename,
+  onNight,
+  onStats,
 }: {
   history: History;
   onOpen: (id: PlayableId) => void;
   onRename: (names: [string, string]) => void;
+  onNight: () => void;
+  onStats: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [p1, p2] = history.names;
@@ -33,6 +37,14 @@ export function Home({
         </Text>
         <RivalryCard p1={p1} p2={p2} score={r.score} streak={r.streak ?? undefined} onPress={() => setEditing(true)} />
         <Text style={{ fontFamily: fonts.bodyBold, fontSize: 13, color: colors.muted, marginTop: -14, textAlign: 'center' }}>Tap the card to change names</Text>
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Button label="Game Night" variant="sunny" onPress={onNight} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button label="Stats" variant="plain" onPress={onStats} />
+          </View>
+        </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 18 }}>
           {playableIds.map((id) => (
             <Pressable

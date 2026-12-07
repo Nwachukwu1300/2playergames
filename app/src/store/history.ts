@@ -13,6 +13,10 @@ export type MatchRecord = {
   moves: number;
   ms: number;
   at: number;
+  /** Rounds drawn (and replayed) in the match. Missing in records saved before Stage 9: read as 0. */
+  draws?: number;
+  /** The Game Night this match was part of: its start time and how many games it was planned to have. */
+  night?: { id: number; of: number };
 };
 
 export type History = { names: [string, string]; matches: MatchRecord[] };
@@ -29,7 +33,9 @@ const isRecord = (m: any): m is MatchRecord =>
   Array.isArray(m.wins) &&
   m.wins.length === 2 &&
   m.wins.every(Number.isFinite) &&
-  [m.moves, m.ms, m.at].every(Number.isFinite);
+  [m.moves, m.ms, m.at].every(Number.isFinite) &&
+  (m.draws === undefined || Number.isFinite(m.draws)) &&
+  (m.night === undefined || (Number.isFinite(m.night?.id) && Number.isFinite(m.night?.of)));
 
 /** Parses stored text. Anything unreadable becomes empty history; bad rows are dropped, good ones kept. */
 export function parseHistory(text: string | null): History {
@@ -70,15 +76,68 @@ function between(h: History, a: string, b: string, game?: PlayableId) {
     .sort((x, y) => x.at - y.at);
 }
 
-export type Rivalry = { score: [number, number]; streak: { player: Seat; count: number } | null };
+export type Streak = { player: Seat; count: number };
+/** One head to head record. Indexed like (a, b): a is Player 1. */
+export type Line = { played: number; wins: [number, number]; draws: number; streak: Streak | null; best: [number, number] };
+
+function line(ms: ReturnType<typeof between>, a: string): Line {
+  const wins: [number, number] = [0, 0];
+  const best: [number, number] = [0, 0];
+  let streak = null as Streak | null;
+  for (const m of ms) {
+    const p: Seat = same(m.winnerName, a) ? 1 : 2;
+    wins[p - 1]++;
+    streak = { player: p, count: streak?.player === p ? streak.count + 1 : 1 };
+    best[p - 1] = Math.max(best[p - 1], streak.count);
+  }
+  return { played: ms.length, wins, draws: ms.reduce((n, m) => n + (m.draws ?? 0), 0), streak, best };
+}
+
+export type Rivalry = { score: [number, number]; streak: Streak | null };
 
 /** Match wins for the current pair (a = Player 1 name) and who is on a run. */
 export function rivalry(h: History, a: string, b: string, game?: PlayableId): Rivalry {
-  const ms = between(h, a, b, game);
-  const score: [number, number] = [ms.filter((m) => same(m.winnerName, a)).length, ms.filter((m) => same(m.winnerName, b)).length];
-  const last = ms.at(-1);
-  if (!last) return { score, streak: null };
-  let count = 0;
-  for (let i = ms.length - 1; i >= 0 && same(ms[i].winnerName, last.winnerName); i--) count++;
-  return { score, streak: { player: same(last.winnerName, a) ? 1 : 2, count } };
+  const l = line(between(h, a, b, game), a);
+  return { score: l.wins, streak: l.streak };
+}
+
+/** A Game Night's overall result: one point per match won; null winner is a tie. */
+export function nightScore(records: MatchRecord[], a: string): { score: [number, number]; winner: Seat | null } {
+  const score: [number, number] = [0, 0];
+  for (const m of records) score[same(m.winner === 1 ? m.p1 : m.p2, a) ? 0 : 1]++;
+  return { score, winner: score[0] === score[1] ? null : score[0] > score[1] ? 1 : 2 };
+}
+
+export type Stats = {
+  overall: Line;
+  games: Partial<Record<PlayableId, Line>>;
+  /** Finished Game Nights only; a night quit early doesn't count. */
+  nights: { played: number; wins: [number, number]; draws: number };
+};
+
+/** Full head to head for one pair (a = Player 1 name). */
+export function stats(h: History, a: string, b: string): Stats {
+  const ms = between(h, a, b);
+  const games: Stats['games'] = {};
+  for (const id of new Set(ms.map((m) => m.game))) games[id] = line(ms.filter((m) => m.game === id), a);
+  const byNight = new Map<number, MatchRecord[]>();
+  for (const m of ms) if (m.night) byNight.set(m.night.id, [...(byNight.get(m.night.id) ?? []), m]);
+  const nights = { played: 0, wins: [0, 0] as [number, number], draws: 0 };
+  for (const rs of byNight.values()) {
+    if (rs.length < rs[0].night!.of) continue;
+    const { winner } = nightScore(rs, a);
+    nights.played++;
+    if (winner) nights.wins[winner - 1]++;
+    else nights.draws++;
+  }
+  return { overall: line(ms, a), games, nights };
+}
+
+/** Every pair of names that has played, most recent first. */
+export function pairs(h: History): [string, string][] {
+  const out: [string, string][] = [];
+  for (const m of [...h.matches].sort((x, y) => y.at - x.at)) {
+    if (!out.some(([a, b]) => (same(a, m.p1) && same(b, m.p2)) || (same(a, m.p2) && same(b, m.p1)))) out.push([m.p1, m.p2]);
+  }
+  return out;
 }

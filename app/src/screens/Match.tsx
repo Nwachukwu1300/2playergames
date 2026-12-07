@@ -96,7 +96,7 @@ export function Match({
 
   const next = () => {
     if (champ) {
-      onFinish({ game: snap.game, p1: names[0], p2: names[1], winner: champ, wins: after.wins, moves: snap.moves, ms: Date.now() - started, at: Date.now() });
+      onFinish({ game: snap.game, p1: names[0], p2: names[1], winner: champ, wins: after.wins, draws: after.draws, moves: snap.moves, ms: Date.now() - started, at: Date.now() });
       return;
     }
     session.next();

@@ -4,7 +4,8 @@ import { Sunburst } from '../components/Backdrops';
 import { Button } from '../components/Button';
 import { games } from '../components/GameLogo';
 import { Avatar } from '../components/RivalryCard';
-import { History, MatchRecord, rivalry } from '../store/history';
+import { History, MatchRecord, nightScore, rivalry } from '../store/history';
+import type { Night } from './GameNight';
 import { colors, fonts, swatches } from '../theme/tokens';
 
 /** Confetti shapes copied from the result board: positions in % of the hero, size, colour, turn. */
@@ -21,7 +22,20 @@ const clock = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-export function Result({ record, history, onRematch, onHome }: { record: MatchRecord; history: History; onRematch: () => void; onHome: () => void }) {
+export function Result({
+  record,
+  history,
+  night,
+  onRematch,
+  onHome,
+}: {
+  record: MatchRecord;
+  history: History;
+  /** Set during a Game Night: Rematch becomes the next game, or the night's results after the last one. */
+  night?: Night;
+  onRematch: () => void;
+  onHome: () => void;
+}) {
   const insets = useSafeAreaInsets();
   const winnerName = record.winner === 1 ? record.p1 : record.p2;
   const r = rivalry(history, record.p1, record.p2);
@@ -29,6 +43,8 @@ export function Result({ record, history, onRematch, onHome }: { record: MatchRe
   const total = r.score[0] + r.score[1];
   const share = total ? r.score[0] / total : 0.5;
   const [hi, lo] = [Math.max(...record.wins), Math.min(...record.wins)];
+  const tally = night && nightScore(history.matches.filter((m) => m.night?.id === night.id), record.p1).score;
+  const nextGame = night?.games[night.at + 1];
 
   const stat = (value: string, label: string, dark = false) => (
     <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flex: 1, backgroundColor: dark ? colors.ink : colors.white, borderRadius: 20, borderWidth: 3, borderColor: colors.ink, paddingVertical: 12, alignItems: 'center' }}>
@@ -60,6 +76,11 @@ export function Result({ record, history, onRematch, onHome }: { record: MatchRe
             {stat(clock(record.ms), 'TIME')}
             {stat(String(streak), 'WIN STREAK', true)}
           </View>
+          {night && tally && (
+            <Text style={{ fontFamily: fonts.bodyHeavy, fontSize: 15, color: colors.ink, textAlign: 'center' }}>
+              Game Night · game {night.at + 1} of {night.games.length} · {record.p1} {tally[0]} : {tally[1]} {record.p2}
+            </Text>
+          )}
           <View style={{ backgroundColor: colors.white, borderRadius: 22, borderWidth: 3, borderColor: colors.ink, padding: 14, gap: 10 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text style={{ fontFamily: fonts.bodyHeavy, fontSize: 14, color: colors.ink }}>
@@ -77,8 +98,8 @@ export function Result({ record, history, onRematch, onHome }: { record: MatchRe
         </View>
 
         <View style={{ gap: 14 }}>
-          <Button label="Rematch!" onPress={onRematch} />
-          <Button label="Pick another game" variant="plain" onPress={onHome} />
+          <Button label={!night ? 'Rematch!' : nextGame ? `Next: ${games[nextGame].name}` : 'Night results'} onPress={onRematch} />
+          <Button label={night ? 'End Game Night' : 'Pick another game'} variant="plain" onPress={onHome} />
         </View>
       </ScrollView>
     </View>

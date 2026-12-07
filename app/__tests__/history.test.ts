@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { emptyHistory, History, MatchRecord, parseHistory, rivalry } from '../src/store/history';
+import { emptyHistory, History, MatchRecord, nightScore, pairs, parseHistory, rivalry, stats } from '../src/store/history';
 
 let t = 0;
 const m = (p1: string, p2: string, winner: 1 | 2, game: MatchRecord['game'] = 'c4'): MatchRecord => ({
@@ -47,5 +47,83 @@ describe('parseHistory', () => {
     const good = m('Sam', 'Alex', 1);
     const text = JSON.stringify({ names: ['Sam', 'Alex'], matches: [good, { game: 'chess' }, { ...good, winner: 3 }, null] });
     expect(parseHistory(text).matches).toEqual([good]);
+  });
+});
+
+describe('parseHistory, Stage 9 fields', () => {
+  test('rows saved before Stage 9 (no draws, no night) still load', () => {
+    const old = { game: 'c4', p1: 'Sam', p2: 'Alex', winner: 1, wins: [3, 0], moves: 9, ms: 5, at: 1 };
+    expect(parseHistory(JSON.stringify({ names: ['Sam', 'Alex'], matches: [old] })).matches).toEqual([old]);
+  });
+
+  test('rows with draws and night round trip; malformed ones are dropped', () => {
+    const good = { ...m('Sam', 'Alex', 1), draws: 2, night: { id: 7, of: 3 } };
+    const text = JSON.stringify({ names: ['Sam', 'Alex'], matches: [good, { ...good, draws: 'x' }, { ...good, night: { id: 7 } }, { ...good, night: 5 }] });
+    expect(parseHistory(text).matches).toEqual([good]);
+  });
+});
+
+describe('stats', () => {
+  test('empty pair', () => {
+    const s = stats(h(), 'Sam', 'Alex');
+    expect(s.overall).toEqual({ played: 0, wins: [0, 0], draws: 0, streak: null, best: [0, 0] });
+    expect(s.games).toEqual({});
+    expect(s.nights).toEqual({ played: 0, wins: [0, 0], draws: 0 });
+  });
+
+  test('wins by name across seat swaps, per game and overall, with draws summed', () => {
+    const s = stats(
+      h({ ...m('Sam', 'Alex', 1, 'ttt'), draws: 2 }, m('Alex', 'Sam', 1, 'ttt'), { ...m('Alex', 'Sam', 2, 'c4'), draws: 1 }, m('Sam', 'Kofi', 1)),
+      'Sam',
+      'Alex',
+    );
+    expect(s.overall.played).toBe(3);
+    expect(s.overall.wins).toEqual([2, 1]);
+    expect(s.overall.draws).toBe(3);
+    expect(s.games.ttt).toMatchObject({ played: 2, wins: [1, 1], draws: 2 });
+    expect(s.games.c4).toMatchObject({ played: 1, wins: [1, 0], draws: 1 });
+  });
+
+  test('current and best streaks', () => {
+    // Sam W W W, Alex W W, Sam W
+    const s = stats(h(m('Sam', 'Alex', 1), m('Alex', 'Sam', 2), m('Sam', 'Alex', 1), m('Sam', 'Alex', 2), m('Alex', 'Sam', 1), m('Sam', 'Alex', 1)), 'Sam', 'Alex');
+    expect(s.overall.best).toEqual([3, 2]);
+    expect(s.overall.streak).toEqual({ player: 1, count: 1 });
+    // a is Player 1 even when asked the other way round
+    expect(stats(h(m('Sam', 'Alex', 1)), 'Alex', 'Sam').overall.wins).toEqual([0, 1]);
+  });
+
+  test('counts only finished Game Nights, with wins and draws', () => {
+    const n = (id: number, of: number, r: MatchRecord): MatchRecord => ({ ...r, night: { id, of } });
+    const s = stats(
+      h(
+        n(1, 3, m('Sam', 'Alex', 1)), n(1, 3, m('Sam', 'Alex', 2)), n(1, 3, m('Alex', 'Sam', 2)), // Sam 2 : 1
+        n(2, 2, m('Sam', 'Alex', 1)), n(2, 2, m('Sam', 'Alex', 2)), // tie
+        n(3, 3, m('Sam', 'Alex', 2)), // quit early
+      ),
+      'Sam',
+      'Alex',
+    );
+    expect(s.nights).toEqual({ played: 2, wins: [1, 0], draws: 1 });
+  });
+});
+
+describe('nightScore', () => {
+  test('most match wins takes the night, by name', () => {
+    expect(nightScore([m('Sam', 'Alex', 2), m('Alex', 'Sam', 2), m('Sam', 'Alex', 2)], 'Sam')).toEqual({ score: [1, 2], winner: 2 });
+  });
+
+  test('level score is a tie', () => {
+    expect(nightScore([m('Sam', 'Alex', 1), m('Sam', 'Alex', 2)], 'Sam')).toEqual({ score: [1, 1], winner: null });
+    expect(nightScore([], 'Sam')).toEqual({ score: [0, 0], winner: null });
+  });
+});
+
+describe('pairs', () => {
+  test('distinct pairs, loose names, most recent first', () => {
+    expect(pairs(h(m('Sam', 'Alex', 1), m('Sam', 'Kofi', 1), m('alex', 'SAM', 1)))).toEqual([
+      ['alex', 'SAM'],
+      ['Sam', 'Kofi'],
+    ]);
   });
 });
