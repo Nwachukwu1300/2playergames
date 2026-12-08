@@ -12,7 +12,7 @@ services:
         value: "1"
       # The hosted web app: the only website allowed to make rooms and open sockets (server/src/index.ts).
       - key: WEB_APP_URL
-        value: https://tussle.vercel.app
+        value: https://tussle-game.vercel.app
     buildFilter:
       paths:
         - server/**

@@ -1,11 +1,11 @@
 # Stage 11 progress: free distribution
 
-**Status:** Web app, home screen setup and server origin check are written, checked and on PR (branch `stage-11-free-distribution`). Not deployed. **Blocker found:** `twoplayergames.onrender.com` is not our server (see Gotchas), so online play is broken on every platform until the app points at the real Render address.
+**Status:** Web app, home screen setup and server origin check are written, checked and on PR (branch `stage-11-free-distribution`). Not deployed. Web app live at https://tussle-game.vercel.app (same-phone play works). **Blocker:** the game server was never deployed to Render, and `twoplayergames.onrender.com` (the app's default) is someone else's, so online play is broken everywhere until Lord Soma deploys `render.yaml` and the app points at the new address.
 
 ## Decisions made
 - **App name: Tussle** (display name, home screen name, slug `tussle`). Bundle ids stay `com.nwachukwu1300.twoplayergames` and the link scheme stays `twoplayergames`, so existing invite links keep working.
 - **Repo made public** (2026-12-08) so a GitHub release can host the APK for friends. Secret scan of all history found nothing. Commit emails stay as they are (Lord Soma's choice).
-- **Hosting: Vercel**, free, project root folder `app`. Serves from the site root and sends every path to the app, so invite links `/j/CODE` open the join screen.
+- **Hosting: Vercel**, free Hobby plan, project `tussle` (team `mmesomas-projects-42c97e8c`), root folder `app`, linked to the GitHub repo so every push to main redeploys production. Address `tussle-game.vercel.app` (Lord Soma's pick; `tussle.vercel.app` is someone else's). Serves from the site root and sends every path to the app, so invite links `/j/CODE` open the join screen.
 - **Hidden on web:** the Local (same WiFi) mode, via `Platform.OS === 'web'` in `ModePicker.tsx`. The QR scanner and native socket code only load from Local, which sits in its own lazy chunk, so the web build never runs them.
 - **Haptics on web:** no change. expo-haptics has its own web fallback and every call already has `.catch`.
 - **Sound on web:** the first tap or click plays every sound muted once, so Safari allows sounds that play later without a tap (wins, the bomb).
@@ -20,20 +20,18 @@
 ## Done
 - PR #7 (Stage 10) merged into main as c9bd02b.
 - Web switches, home screen files (`app/public/index.html`, `manifest.json`, icons 180/192/512), `app/vercel.json`, app name, server origin check and tests, stages.md: 056e51d.
+- Vercel project `tussle` created and deployed; https://tussle-game.vercel.app serves the app, manifest, icons and invite paths (checked with curl and a browser). render.yaml `WEB_APP_URL` set to it: this commit.
 
 ## Next steps
-0. Lord Soma: find the game server's real address in the Render dashboard (or confirm it was never deployed). Then set it as the default in `app/src/net/online.ts` and the test in `app/__tests__/net/hub.test.ts`.
-1. Lord Soma: `! npx vercel login`, OK to create the Vercel project and deploy.
-2. Create the Vercel project (root folder `app`), deploy, note the URL. If it is not `https://tussle.vercel.app`, change `WEB_APP_URL` in render.yaml.
-3. Make sure Render picks up `WEB_APP_URL` (blueprint sync, or set it in the dashboard) and redeploys the server. Until then the old server answers every origin, so nothing breaks.
-4. Test the hosted site in a phone-sized browser: same-phone match, host and join online, invite link.
+1. Lord Soma: deploy the server on Render (dashboard: New > Blueprint > this repo; it reads `render.yaml`, free plan, sets `WEB_APP_URL`). Tell Claude the onrender.com address it gets.
+2. Set that address as the default in `app/src/net/online.ts` and in `app/__tests__/net/hub.test.ts`; redeploy the web app (push to main after merge).
+3. Test the hosted site in a phone-sized browser: same-phone match, host and join online, invite link.
 5. Lord Soma: `! npx eas-cli@latest login`, OK to run `eas init` and `eas build -p android --profile preview`.
 6. Lord Soma: OK to create a GitHub release with the APK and the "install unknown apps" note.
 7. Lord Soma tries it on real phones (Stages 8 to 11 untested on hardware).
 
 ## Blocked / waiting on Lord Soma
-- The real Render address of the game server (is it deployed, and under what name?).
-- Vercel login and OK to deploy.
+- Deploy the server on Render from `render.yaml` and share its address (never deployed before).
 - EAS login and OK to build.
 - OK to create the GitHub release.
 - OK to merge this stage's PR.
@@ -51,10 +49,13 @@
 - Stage 10 PR: https://github.com/Nwachukwu1300/2playergames/pull/7 (merged)
 - Repo: https://github.com/Nwachukwu1300/2playergames (public)
 - Stage 11 PR: https://github.com/Nwachukwu1300/2playergames/pull/8
-- Web URL: none yet
+- Web URL: https://tussle-game.vercel.app (first deploy dpl_FfMZf78BeM6oeTv5nCyUGYXWpLdq, from branch commit 4003c4c, as production)
 - APK: none yet
 
 ## Gotchas found
+- `tussle.vercel.app` is someone else's site; a Vercel project only gets `<name>.vercel.app` when it's free, otherwise only team links that sit behind Vercel login (standard protection). Fix: add a free `.vercel.app` name as a project domain.
+- The Vercel CLI isn't logged in on this Mac and waits at a login prompt; the Vercel connector (MCP) is logged in and did the deploy.
+- Killing an `npx` run midway can leave npm's cache lock behind (`ECOMPROMISED`). Make sure no other npm runs, then retry. eas-cli now installs to `/Volumes/storage/.tools`.
 - **`https://twoplayergames.onrender.com` is someone else's app** (Render answers with a Python gunicorn server and 404 on `/health`). Render gives a different subdomain when the name is taken, so our server (if deployed) lives elsewhere. This breaks online play on the phone apps too, not just web.
 - Pressing Enter in the join code box and then tapping Join quickly joins twice; the second try shows "That room already has two players" while the first did join. Seen in the browser test; same code path on phones. Not fixed (outside this stage).
 - Web export takes about 19 minutes on the USB drive. Never run it alongside jest or Metro.
