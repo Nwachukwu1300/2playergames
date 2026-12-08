@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DotGround } from '../components/Backdrops';
 import { Button } from '../components/Button';
-import { GameLogo } from '../components/GameLogo';
+import { GameLogo, games } from '../components/GameLogo';
 import { RivalryCard } from '../components/RivalryCard';
 import { tick } from '../boards/shared';
 import { PlayableId, playableIds } from '../engine/registry';
@@ -54,6 +54,7 @@ export function Home({
                 onOpen(id);
               }}
               accessibilityRole="button"
+              accessibilityLabel={games[id].name}
               style={({ pressed }) => ({ width: '48%', alignItems: 'center', transform: [{ scale: pressed ? 0.96 : 1 }] })}
             >
               <GameLogo game={id} size={160} />
@@ -89,15 +90,16 @@ function NamesSheet({ names, onSave, onClose }: { names: [string, string]; onSav
   );
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable onPress={onClose} accessibilityLabel="Close" style={{ flex: 1, backgroundColor: 'rgba(31,26,61,0.45)', justifyContent: 'center', padding: 20 }}>
-        <Pressable onPress={() => {}} style={{ backgroundColor: colors.white, borderRadius: radii.card, borderWidth: 3, borderBottomWidth: 9, borderColor: colors.ink, padding: 22, gap: 16, maxWidth: 480, width: '100%', alignSelf: 'center' }}>
+      <View accessibilityViewIsModal style={{ flex: 1, justifyContent: 'center', padding: 20 }}>
+        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(31,26,61,0.45)' }} />
+        <View style={{ backgroundColor: colors.white, borderRadius: radii.card, borderWidth: 3, borderBottomWidth: 9, borderColor: colors.ink, padding: 22, gap: 16, maxWidth: 480, width: '100%', alignSelf: 'center' }}>
           <Text style={{ fontFamily: fonts.display, fontSize: 26, color: colors.ink }}>Who’s playing?</Text>
           {field(a, setA, 'Player 1', colors.blueTint)}
           {field(b, setB, 'Player 2', colors.orangeTint)}
           {error && <Text style={{ fontFamily: fonts.bodyBold, fontSize: 14, color: '#C2410C' }}>{error}</Text>}
           <Button label="Save" disabled={!!error} onPress={() => onSave(clean)} />
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }

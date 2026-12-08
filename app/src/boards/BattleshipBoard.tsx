@@ -39,7 +39,7 @@ function Grid({ size, cell, onPress, a11y }: { size: number; cell: (i: number) =
 
 const shipBlock = (player: Player) => <View style={{ position: 'absolute', top: 1, left: 1, right: 1, bottom: 1, borderRadius: 4, backgroundColor: playerSwatch(player).fill, opacity: 0.85 }} />;
 const miss = <View style={{ width: '28%', height: '28%', borderRadius: 99, backgroundColor: colors.ink, opacity: 0.4 }} />;
-const hit = <Text style={{ fontFamily: fonts.display, fontSize: 14, color: colors.ink }}>✕</Text>;
+const hit = <Text allowFontScaling={false} style={{ fontFamily: fonts.display, fontSize: 14, color: colors.ink }}>✕</Text>;
 
 /**
  * Hidden boards. On two phones `state` is already this player's view. On one shared phone a cover screen
@@ -186,7 +186,7 @@ export function BattleshipBoard({ state, outcome, me, playerOf, onMove, size, na
         }
       />
       <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', alignSelf: 'stretch' }}>
-        <Grid size={small} cell={(i) => (
+        <Grid size={small} a11y={(i) => `Your ${label(i)}${mine.has(i) ? ', ship' : ''}${atMe.has(i) ? (mine.has(i) ? ', hit' : ', miss') : ''}`} cell={(i) => (
           <>
             {mine.has(i) && shipBlock(player)}
             {atMe.has(i) ? (mine.has(i) ? hit : miss) : null}

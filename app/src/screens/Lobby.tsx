@@ -193,7 +193,7 @@ function HostView({ net, name, error, onRetry, onCancel }: { net: Opened | null;
           <View style={{ flexDirection: 'row', gap: small ? 6 : 8, justifyContent: 'center' }} accessible accessibilityLabel={`Room code ${net.code.split('').join(' ')}`}>
             {net.code.split('').map((ch, i) => (
               <View key={i} style={{ width: small ? 46 : 54, height: small ? 60 : 66, borderRadius: small ? 16 : 18, backgroundColor: colors.white, borderWidth: 3, borderBottomWidth: 8, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ fontFamily: fonts.display, fontSize: small ? 28 : 34, color: colors.ink }}>{ch}</Text>
+                <Text maxFontSizeMultiplier={1.2} style={{ fontFamily: fonts.display, fontSize: small ? 28 : 34, color: colors.ink }}>{ch}</Text>
               </View>
             ))}
           </View>
@@ -205,14 +205,14 @@ function HostView({ net, name, error, onRetry, onCancel }: { net: Opened | null;
       {error && !net && <Button label="Try again" onPress={onRetry} />}
 
       <View style={{ gap: 10 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, height: 60, paddingHorizontal: 16, borderWidth: 3, borderBottomWidth: 8, borderColor: colors.ink, borderRadius: 20, backgroundColor: swatches.p1.fill }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 16, borderWidth: 3, borderBottomWidth: 8, borderColor: colors.ink, borderRadius: 20, backgroundColor: swatches.p1.fill }}>
           <PlayerToken player={1} size={30} color={colors.white} />
           <Text numberOfLines={1} style={{ flex: 1, fontFamily: fonts.displaySemi, fontSize: 19, color: colors.white }}>
             {name}
           </Text>
           <Text style={{ fontFamily: fonts.bodyHeavy, fontSize: 14, color: colors.white }}>You · host</Text>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, height: 60, paddingHorizontal: 16, borderWidth: 3, borderColor: colors.line, borderRadius: 20 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 16, borderWidth: 3, borderColor: colors.line, borderRadius: 20 }}>
           <View style={{ width: 30, height: 30, borderRadius: 9, borderWidth: 3, borderColor: colors.line }} />
           <Text style={{ flex: 1, fontFamily: fonts.displaySemi, fontSize: 19, color: colors.muted }}>Waiting for player 2…</Text>
         </View>
@@ -264,7 +264,7 @@ function JoinView({ mode, startCode, busy, error, onJoin }: { mode: LobbyMode; s
         value={code}
         onChangeText={(t) => setCode(cleanCode(t).slice(0, length))}
         placeholder="CODE"
-        placeholderTextColor={colors.line}
+        placeholderTextColor={colors.muted}
         autoCapitalize="characters"
         autoCorrect={false}
         maxLength={length + 2}
@@ -272,6 +272,7 @@ function JoinView({ mode, startCode, busy, error, onJoin }: { mode: LobbyMode; s
         returnKeyType="go"
         onSubmitEditing={() => code.length === length && onJoin(code)}
         accessibilityLabel="Room code"
+        maxFontSizeMultiplier={1.2}
         style={{ alignSelf: 'center', width: 260, height: 72, borderRadius: 20, borderWidth: 3, borderBottomWidth: 8, borderColor: colors.ink, backgroundColor: colors.white, textAlign: 'center', fontFamily: fonts.display, fontSize: 34, letterSpacing: 14, color: colors.ink }}
       />
       <Button label={busy ? 'Looking for the room…' : 'Join'} variant="sunny" disabled={busy || code.length !== length} onPress={() => onJoin(code)} />

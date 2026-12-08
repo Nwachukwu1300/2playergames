@@ -1,4 +1,7 @@
-import { ScrollView, Text, View } from 'react-native';
+import { useEffect } from 'react';
+import { AccessibilityInfo, ScrollView, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { rise } from '../theme/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sunburst } from '../components/Backdrops';
 import { Button } from '../components/Button';
@@ -37,6 +40,11 @@ export function Result({
   onHome: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(
+      record.team !== undefined ? (record.team ? 'You did it together!' : 'Boom! You both lose.') : `${record.winner === 1 ? record.p1 : record.p2} takes it!`,
+    );
+  }, [record]);
   const stat = (value: string, label: string, dark = false) => (
     <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flex: 1, backgroundColor: dark ? colors.ink : colors.white, borderRadius: 20, borderWidth: 3, borderColor: colors.ink, paddingVertical: 12, alignItems: 'center' }}>
       <Text style={{ fontFamily: fonts.display, fontSize: 26, color: dark ? '#FFD23F' : colors.ink }}>{value}</Text>
@@ -46,8 +54,8 @@ export function Result({
   if (record.team !== undefined) {
     const [won, played] = teamRecord(history, record.p1, record.p2, record.game);
     return (
-      <View style={{ flex: 1 }}>
-        <Sunburst color={record.team ? swatches.sunny.fill : '#5B5675'} rays="rgba(255,255,255,0.28)" cy={26} />
+      <Animated.View entering={rise} style={{ flex: 1 }}>
+        <Sunburst color={record.team ? swatches.sunny.fill : colors.ink} rays="rgba(255,255,255,0.28)" cy={26} />
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between', paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24, paddingHorizontal: 20, gap: 24, maxWidth: 520, width: '100%', alignSelf: 'center' }}>
           <View style={{ alignItems: 'center', gap: 10 }}>
             <Text accessibilityRole="header" style={{ fontFamily: fonts.display, fontSize: 42, color: record.team ? colors.ink : colors.white, textAlign: 'center' }}>
@@ -66,7 +74,7 @@ export function Result({
             <Button label="Pick another game" variant="plain" onPress={onHome} />
           </View>
         </ScrollView>
-      </View>
+      </Animated.View>
     );
   }
   const winnerName = record.winner === 1 ? record.p1 : record.p2;
@@ -80,7 +88,7 @@ export function Result({
 
 
   return (
-    <View style={{ flex: 1 }}>
+    <Animated.View entering={rise} style={{ flex: 1 }}>
       <Sunburst color={swatches.sunny.fill} rays="rgba(255,255,255,0.28)" cy={26} />
       {confetti.map((c, i) => (
         <View key={i} pointerEvents="none" style={{ position: 'absolute', left: `${c.l}%`, top: `${c.t}%`, width: c.w, height: c.h, borderRadius: c.r, backgroundColor: c.c, borderWidth: 2.5, borderColor: colors.ink, transform: [{ rotate: `${c.rot}deg` }] }} />
@@ -128,6 +136,6 @@ export function Result({
           <Button label={night ? 'End Game Night' : 'Pick another game'} variant="plain" onPress={onHome} />
         </View>
       </ScrollView>
-    </View>
+    </Animated.View>
   );
 }

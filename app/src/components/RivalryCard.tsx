@@ -26,10 +26,13 @@ export function Avatar({ player, name, size = 56 }: { player: Player; name: stri
       >
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: Math.round(size / 9), backgroundColor: 'rgba(255,255,255,0.3)' }} />
         <Text
+          allowFontScaling={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
           style={{
             fontFamily: fonts.display,
             fontSize: Math.round(size * 0.43),
-            color: '#FFFFFF',
+            color: s.text,
             textShadowColor: colors.ink,
             textShadowOffset: { width: 0, height: size > 80 ? 4 : 2 },
             textShadowRadius: 0,

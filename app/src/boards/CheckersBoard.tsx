@@ -51,6 +51,8 @@ export function CheckersBoard({ state, outcome, me, playerOf, onMove, size, name
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: from === sq ? colors.sunnyTint : movable.has(sq) ? colors.mintTint : colors.line,
+            borderWidth: from === sq ? 3 : 0,
+            borderColor: colors.ink,
           }}
         >
           {who && (

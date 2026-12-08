@@ -149,8 +149,9 @@ export function BombBoard({ state: fromSnap, outcome, me, playerOf, size, names,
             s.wires.map((c, i) => {
               const cut = s.cuts.includes(i);
               return (
-                <Pressable key={i} disabled={cut || !playing} onPress={() => send({ cut: i })} accessibilityRole="button" accessibilityLabel={`Wire ${i + 1}, ${c}${cut ? ', cut' : ''}`} style={{ height: 22, justifyContent: 'center' }}>
+                <Pressable key={i} disabled={cut || !playing} onPress={() => send({ cut: i })} accessibilityRole="button" accessibilityLabel={`Wire ${i + 1}, ${c}${cut ? ', cut' : ''}`} style={{ minHeight: 22, justifyContent: 'center' }}>
                   <View style={{ flexDirection: 'row', gap: cut ? 18 : 0, alignItems: 'center' }}>
+                    <Text maxFontSizeMultiplier={1.3} style={{ ...body, width: 52 }}>{c}</Text>
                     <View style={{ flex: 1, height: 10, borderRadius: 5, borderWidth: 2, borderColor: colors.ink, backgroundColor: WIRE_FILL[c] }} />
                     {cut && <View style={{ flex: 1, height: 10, borderRadius: 5, borderWidth: 2, borderColor: colors.ink, backgroundColor: WIRE_FILL[c] }} />}
                   </View>
@@ -166,7 +167,7 @@ export function BombBoard({ state: fromSnap, outcome, me, playerOf, size, names,
                 const lit = order.slice(0, s.pressed).includes(i);
                 return (
                   <Pressable key={i} disabled={lit || !playing} onPress={() => send({ press: i })} accessibilityRole="button" accessibilityLabel={`Symbol ${SYMBOLS[k]}${lit ? ', pressed' : ''}`} style={{ width: 52, height: 52, borderRadius: 12, borderWidth: 3, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center', backgroundColor: lit ? colors.sunnyTint : colors.cream }}>
-                    <Text style={{ fontSize: 26, color: colors.ink }}>{SYMBOLS[k]}</Text>
+                    <Text allowFontScaling={false} style={{ fontSize: 26, color: colors.ink }}>{SYMBOLS[k]}</Text>
                   </Pressable>
                 );
               })}
