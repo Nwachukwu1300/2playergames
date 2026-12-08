@@ -52,7 +52,7 @@ export function GameNightSetup({ onBack, onStart }: { onBack: () => void; onStar
                 <GameLogo game={id} size={100} />
                 {n > 0 && (
                   <View style={{ position: 'absolute', top: 0, right: 4, width: 32, height: 32, borderRadius: 16, borderWidth: 3, borderColor: colors.ink, backgroundColor: swatches.sunny.fill, alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={{ fontFamily: fonts.display, fontSize: 16, color: colors.ink }}>{n}</Text>
+                    <Text maxFontSizeMultiplier={1.2} style={{ fontFamily: fonts.display, fontSize: 16, color: colors.ink }}>{n}</Text>
                   </View>
                 )}
               </Pressable>

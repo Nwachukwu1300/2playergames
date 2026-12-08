@@ -16,8 +16,8 @@ function Piece({ type, player, size, upsideDown }: { type: string; player: Playe
   const text = { position: 'absolute', fontSize: size, lineHeight: size * 1.15, textAlign: 'center', width: '100%' } as const;
   return (
     <View style={{ width: size * 1.1, height: size * 1.15, transform: upsideDown ? [{ rotate: '180deg' }] : [] }}>
-      <Text style={[text, { color: playerSwatch(player).fill }]}>{solid[type]}{'︎'}</Text>
-      <Text style={[text, { color: colors.ink }]}>{outline[type]}{'︎'}</Text>
+      <Text allowFontScaling={false} style={[text, { color: playerSwatch(player).fill }]}>{solid[type]}{'︎'}</Text>
+      <Text allowFontScaling={false} style={[text, { color: colors.ink }]}>{outline[type]}{'︎'}</Text>
     </View>
   );
 }
@@ -71,7 +71,7 @@ export function ChessBoard({ state, outcome, me, playerOf, onMove, size, names: 
           accessibilityRole="button"
           accessibilityState={{ selected: sq === picked }}
           accessibilityLabel={`${sq}: ${piece && who ? `${players[who - 1]} ${names[piece.type]}` : target ? 'move here' : 'empty'}`}
-          style={{ width: cell, height: cell, alignItems: 'center', justifyContent: 'center', backgroundColor: bg }}
+          style={{ width: cell, height: cell, alignItems: 'center', justifyContent: 'center', backgroundColor: bg, borderWidth: sq === picked ? 3 : 0, borderColor: colors.ink }}
         >
           {piece && who && <Piece type={piece.type} player={who} size={cell * 0.95} upsideDown={faceToFace && who !== bottom} />}
           {target && <View style={{ position: 'absolute', width: cell * 0.28, height: cell * 0.28, borderRadius: cell, backgroundColor: colors.ink, opacity: 0.35 }} />}

@@ -1,6 +1,6 @@
 import { Pressable } from 'react-native';
 import { ticTacToe, TttState, winningLine } from '../engine/games/ticTacToe';
-import { colors } from '../theme/tokens';
+import { colors, swatches } from '../theme/tokens';
 import { BoardFrame, BoardProps, Mark, tick } from './shared';
 
 export function TttBoard({ state, playerOf, onMove, size, names }: BoardProps<TttState>) {
@@ -30,7 +30,7 @@ export function TttBoard({ state, playerOf, onMove, size, names }: BoardProps<Tt
               borderColor: colors.line,
               borderRightWidth: i % 3 < 2 ? 4 : 0,
               borderBottomWidth: i < 6 ? 4 : 0,
-              backgroundColor: line.includes(i) ? colors.sunnyTint : 'transparent',
+              backgroundColor: line.includes(i) ? swatches.sunny.fill : 'transparent',
             }}
           >
             {who && <Mark player={who} size={Math.round(cell * 0.56)} />}

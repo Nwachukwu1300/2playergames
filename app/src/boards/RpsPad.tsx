@@ -33,7 +33,7 @@ export function RpsPad({ state, outcome: o, me, playerOf, onMove, size, names, f
           const pick = viewOf(seat).mine as Pick;
           return (
             <View key={seat} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, borderRadius: 22, backgroundColor: p === 1 ? colors.blueTint : colors.orangeTint }}>
-              <Text style={{ fontSize: 44 }}>{glyph[pick]}</Text>
+              <Text accessibilityElementsHidden importantForAccessibility="no" style={{ fontSize: 44 }}>{glyph[pick]}</Text>
               <View>
                 <Text style={{ fontFamily: fonts.displaySemi, fontSize: 22, color: colors.ink }}>{label[pick]}</Text>
                 <Text style={{ fontFamily: fonts.bodyBold, fontSize: 14, color: colors.muted }}>{names[p - 1]}</Text>
@@ -49,7 +49,7 @@ export function RpsPad({ state, outcome: o, me, playerOf, onMove, size, names, f
     const rival = names[(me === 1 ? 2 : 1) - 1];
     return (
       <BoardFrame style={{ width: size, padding: 20, gap: 12, alignItems: 'center' }}>
-        <Text style={{ fontSize: 44 }}>{glyph[viewOf(mySeat).mine as Pick]}</Text>
+        <Text accessibilityElementsHidden importantForAccessibility="no" style={{ fontSize: 44 }}>{glyph[viewOf(mySeat).mine as Pick]}</Text>
         <Text style={{ fontFamily: fonts.display, fontSize: 26, color: colors.ink, textAlign: 'center' }}>Locked in!</Text>
         <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, color: colors.muted, textAlign: 'center' }}>Waiting for {rival} to pick…</Text>
       </BoardFrame>
@@ -94,7 +94,7 @@ export function RpsPad({ state, outcome: o, me, playerOf, onMove, size, names, f
                 setUncovered(false);
                 onMove(seat, p);
               }}
-              contentStyle={{ height: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18 }}
+              contentStyle={{ minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18 }}
             >
               <Text style={{ fontSize: 28 }}>{glyph[p]}</Text>
               <Text style={{ fontFamily: fonts.display, fontSize: 22, color: playerSwatch(player).text }}>{label[p]}</Text>

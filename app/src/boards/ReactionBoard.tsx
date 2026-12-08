@@ -43,9 +43,12 @@ export function ReactionBoard({ state: fromSnap, outcome, me, playerOf, size, na
     const ms = performance.now() - shownAt.current;
     rt.input(p, ms < HUMAN_MS ? 'early' : { tap: ms });
   };
+  // VoiceOver and TalkBack double-tap a panel instead of touching it.
+  const tapTop = () => tap(top);
+  const tapBottom = () => tap(bottom);
   const touch = useTouches((_x, y) => me ?? (y > height / 2 ? bottom : top), { down: tap });
 
-  const panel = (p: Player, flipped: boolean) => {
+  const panelText = (p: Player) => {
     const seat = seatOf(p);
     const rival = names[(p === 1 ? 2 : 1) - 1];
     const mine = s.result[seat];
@@ -70,36 +73,41 @@ export function ReactionBoard({ state: fromSnap, outcome, me, playerOf, size, na
       big = 'Wait for it…';
       small = 'Tap before GO and you lose the round';
     }
-    return (
-      <View
-        key={p}
-        accessible
-        accessibilityRole="button"
-        accessibilityLabel={`${names[p - 1]}: ${big}. ${small}`}
-        style={{
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 8,
-          padding: 16,
-          backgroundColor: go ? swatches.sunny.fill : p === 1 ? colors.blueTint : colors.orangeTint,
-          transform: flipped ? [{ rotate: '180deg' }] : [],
-        }}
-      >
-        <Text style={{ fontFamily: fonts.display, fontSize: go ? 72 : 34, color: colors.ink, textAlign: 'center' }}>{big}</Text>
-        {small ? <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, color: colors.muted, textAlign: 'center' }}>{small}</Text> : null}
-      </View>
-    );
+    return { p, name: names[p - 1], big, small, go };
   };
 
   return (
     <BoardFrame style={{ width: size }}>
       <View {...touch} style={[{ height }, noBrowserGestures]}>
-        {me === null && panel(top, faceToFace)}
+        {me === null && <Panel {...panelText(top)} flipped={faceToFace} onA11yTap={tapTop} />}
         {me === null && <View style={{ height: 3, backgroundColor: colors.ink }} />}
-        {panel(bottom, false)}
+        <Panel {...panelText(bottom)} flipped={false} onA11yTap={tapBottom} />
       </View>
     </BoardFrame>
+  );
+}
+
+/** One player's half. A component, not a render helper, so the tap handler stays an event handler. */
+function Panel({ p, name, big, small, go, flipped, onA11yTap }: { p: Player; name: string; big: string; small: string; go: boolean; flipped: boolean; onA11yTap: () => void }) {
+  return (
+    <View
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={`${name}: ${big}. ${small}`}
+      onAccessibilityTap={onA11yTap}
+      style={{
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        padding: 16,
+        backgroundColor: go ? swatches.sunny.fill : p === 1 ? colors.blueTint : colors.orangeTint,
+        transform: flipped ? [{ rotate: '180deg' }] : [],
+      }}
+    >
+      <Text allowFontScaling={false} style={{ fontFamily: fonts.display, fontSize: go ? 72 : 34, color: colors.ink, textAlign: 'center' }}>{big}</Text>
+      {small ? <Text style={{ fontFamily: fonts.bodyBold, fontSize: 15, color: colors.muted, textAlign: 'center' }}>{small}</Text> : null}
+    </View>
   );
 }
 

@@ -1,5 +1,8 @@
 import { ComponentType, useEffect, useState } from 'react';
-import { Text, useWindowDimensions, View } from 'react-native';
+import { Sfx, sfx } from '../sound';
+import { AccessibilityInfo, Text, useWindowDimensions, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { rise } from '../theme/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DotGround } from '../components/Backdrops';
 import { Button, IconButton } from '../components/Button';
@@ -97,6 +100,19 @@ export function Match({
     };
   }, [rivalAway]);
 
+  useEffect(() => {
+    if (snap.moves > 0) sfx('place');
+  }, [snap.moves]);
+  // Same phone: every round end is someone's win, so it cheers. Two phones: yours cheers, theirs groans.
+  const endSound: Sfx | null =
+    outcome.status === 'team' ? (outcome.won ? 'win' : 'boom')
+    : outcome.status === 'draw' ? 'place'
+    : outcome.status === 'win' ? (me === null || playerInSeat(match, outcome.winner) === me ? 'win' : 'lose')
+    : null;
+  useEffect(() => {
+    if (endSound) sfx(endSound);
+  }, [endSound, match.round]);
+
   const onMove = (seat: Seat, move: unknown) => {
     if (me !== null && playerOf(seat) !== me) return; // not your piece to move
     session.move(seat, move);
@@ -148,6 +164,11 @@ export function Match({
           ? 'One game decides it'
           : `Round ${match.round} · first to ${firstTo}`;
 
+  // iOS ignores live regions, so say the round result out loud.
+  useEffect(() => {
+    if (roundOver) AccessibilityInfo.announceForAccessibility(roundText);
+  }, [roundOver, roundText]);
+
   // A real-time field is about 1.45 times taller than wide; leave room for the strips, banner and button on short phones.
   const boardSize = Math.min(width - 40, 360, session.rt ? (height - insets.top - insets.bottom - 330) / 1.45 : Infinity);
 
@@ -169,7 +190,7 @@ export function Match({
               <IconButton icon="close" label="Quit match" onPress={onQuit} />
             </View>
             <View accessibilityLiveRegion="polite" style={{ backgroundColor: colors.ink, borderRadius: 999, paddingVertical: 7, paddingHorizontal: 14, maxWidth: boardSize - 130 }}>
-              <Text numberOfLines={1} style={{ fontFamily: fonts.bodyHeavy, fontSize: 13, letterSpacing: 0.6, color: colors.white }}>
+              <Text numberOfLines={2} style={{ fontFamily: fonts.bodyHeavy, fontSize: 13, letterSpacing: 0.6, color: colors.white }}>
                 {roundText.toUpperCase()}
               </Text>
             </View>
@@ -189,7 +210,11 @@ export function Match({
           <Board key={`${match.round}`} state={state} outcome={outcome} me={me} playerOf={playerOf} onMove={onMove} size={boardSize} names={names} faceToFace={faceToFace} rt={session.rt} />
 
           <View style={{ height: 62, width: boardSize, justifyContent: 'center' }}>
-            {roundOver && <Button label={champ ? 'See who won!' : 'Next round'} variant={champ ? 'sunny' : 'plain'} onPress={next} />}
+            {roundOver && (
+              <Animated.View entering={rise}>
+                <Button label={champ ? 'See who won!' : 'Next round'} variant={champ ? 'sunny' : 'plain'} onPress={next} />
+              </Animated.View>
+            )}
           </View>
         </View>
 

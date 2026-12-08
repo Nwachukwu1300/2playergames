@@ -39,6 +39,7 @@ export function PongBoard({ state: fromSnap, me, playerOf, size, faceToFace, rt 
     return (
       <Text
         key={`score-${seat}`}
+        allowFontScaling={false}
         style={{
           position: 'absolute',
           left: 0,
@@ -48,7 +49,7 @@ export function PongBoard({ state: fromSnap, me, playerOf, size, faceToFace, rt 
           fontFamily: fonts.display,
           fontSize: 48,
           lineHeight: 60,
-          color: colors.line,
+          color: colors.muted,
           transform: !atBottom && faceToFace ? [{ rotate: '180deg' }] : [],
         }}
       >

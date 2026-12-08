@@ -72,7 +72,7 @@ export function ModePicker({
             accessibilityRole="radio"
             accessibilityLabel={`${m.label}. ${soon ? 'Coming soon' : m.hint}`}
             accessibilityState={{ selected: on, checked: on }}
-            contentStyle={{ height: 70, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 13 }}
+            contentStyle={{ minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 13 }}
           >
             <View
               style={{

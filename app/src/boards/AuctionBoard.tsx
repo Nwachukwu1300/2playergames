@@ -21,7 +21,7 @@ export function AuctionBoard({ state, outcome: o, me, playerOf, onMove, size, na
 
   const header = (
     <>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }} accessibilityLabel={`Lots in order: ${pub.lots.join(', ')} points`}>
+      <View accessible style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }} accessibilityLabel={`Lots in order: ${pub.lots.join(', ')} points`}>
         {pub.lots.map((v, i) => (
           <View
             key={i}
@@ -38,7 +38,7 @@ export function AuctionBoard({ state, outcome: o, me, playerOf, onMove, size, na
               transform: i === pub.lot ? [{ scale: 1.15 }] : [],
             }}
           >
-            <Text style={{ fontFamily: fonts.display, fontSize: 16, color: colors.ink }}>{v}</Text>
+            <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: fonts.display, fontSize: 16, color: colors.ink }}>{v}</Text>
           </View>
         ))}
       </View>
@@ -122,7 +122,7 @@ export function AuctionBoard({ state, outcome: o, me, playerOf, onMove, size, na
       <Text style={{ fontFamily: fonts.displaySemi, fontSize: 20, color: colors.ink, textAlign: 'center' }}>{lotText}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18 }}>
         <IconButton icon="back" label="Bid one less" onPress={() => step(-1)} disabled={bid === 0} />
-        <Text accessibilityLiveRegion="polite" accessibilityLabel={`Bid ${bid} of ${coins} coins`} style={{ fontFamily: fonts.display, fontSize: 44, color: playerSwatch(player).fill, minWidth: 70, textAlign: 'center' }}>
+        <Text accessibilityLiveRegion="polite" accessibilityLabel={`Bid ${bid} of ${coins} coins`} style={{ fontFamily: fonts.display, fontSize: 44, color: playerSwatch(player).lip, minWidth: 70, textAlign: 'center' }}>
           {bid}
         </Text>
         <View style={{ transform: [{ scaleX: -1 }] }}>

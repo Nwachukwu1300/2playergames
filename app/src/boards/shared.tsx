@@ -1,6 +1,9 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { GestureResponderEvent, HostInstance, View, ViewStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import Animated from 'react-native-reanimated';
+import { sfx } from '../sound';
+import { pop } from '../theme/motion';
 import { Outcome, Seat } from '../engine/core';
 import type { RtPlay } from '../net/predict';
 import { colors, Player, playerSwatch } from '../theme/tokens';
@@ -102,12 +105,14 @@ export function useTouches(ownerAt: (x: number, y: number) => Player, on: { move
 
 export const tick = () => {
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  sfx('tap');
 };
 
 /** A player's piece: circle for Player 1, rounded square for Player 2, so shape backs up colour. */
 export function Mark({ player, size }: { player: Player; size: number }) {
   return (
-    <View
+    <Animated.View
+      entering={pop}
       testID={player === 1 ? 'mark-circle' : 'mark-square'}
       style={{
         width: size,

@@ -25,7 +25,7 @@ export function Button({
       lip={v.lip}
       gloss={v.gloss}
       accessibilityLabel={label}
-      contentStyle={{ height: 54, alignItems: 'center', justifyContent: 'center' }}
+      contentStyle={{ minHeight: 54, alignItems: 'center', justifyContent: 'center' }}
       {...rest}
     >
       <Text

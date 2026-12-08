@@ -77,7 +77,7 @@ export function MonsterBoard({ state, outcome: o, me, playerOf, onMove, size, na
             >
               {loot && <View style={{ width: cell * 0.32, height: cell * 0.32, transform: [{ rotate: '45deg' }], backgroundColor: '#FFD23F', borderWidth: 2, borderColor: colors.ink }} />}
               {here && <View style={{ position: 'absolute' }}><Mark player={playerOf(THIEF)} size={cell * 0.5} /></View>}
-              {pounced && <Text style={{ position: 'absolute', fontFamily: fonts.display, fontSize: cell * 0.5, color: v.last!.hit ? '#FF4D4D' : colors.white }}>×</Text>}
+              {pounced && <Text allowFontScaling={false} style={{ position: 'absolute', fontFamily: fonts.display, fontSize: cell * 0.5, color: colors.white }}>×</Text>}
             </View>
           </Pressable>
         );
