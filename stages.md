@@ -64,4 +64,10 @@ Add multi game sessions with an overall winner, full head to head stats and win 
 Stage 10. Polish and launch
 Add sound and finish the animations.
 Run an accessibility pass for contrast, screen readers, large text and colour blind checks.
-Beta test through TestFlight on iOS and Play Console testing on Android, then submit to the stores./
+Store testing and submission moved out: see Stage 11, which needs no paid accounts.
+
+Stage 11. Free distribution
+No paid developer accounts and no app stores.
+Android: an APK built free on EAS, shared from a GitHub release with a note on allowing installs from unknown sources. Everything works, including same WiFi play.
+iPhone: the app as a web page hosted free on Vercel, added to the home screen. Same phone and online play work there; same WiFi play and the QR scanner are left out, since a browser has no raw sockets.
+The game server only lets the hosted web app (and the phone apps) make rooms and open sockets.

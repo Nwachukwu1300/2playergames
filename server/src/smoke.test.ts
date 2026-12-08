@@ -2,11 +2,13 @@
 // Runs against a local server, or against a deployed one with SERVER_URL=https://….
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { WebSocket } from 'ws';
 import { Client } from '../../app/src/net/client';
 import { dialWs } from '../../app/src/net/ws';
 import { start } from './index';
 
 let base = process.env.SERVER_URL ?? '';
+const web = (process.env.WEB_APP_URL ??= 'https://web.example'); // against a deployed server, pass its WEB_APP_URL
 let stop = async () => {};
 
 before(async () => {
@@ -37,7 +39,7 @@ const newRoom = async (game: string) => {
 
 test('health check and bad requests', async () => {
   assert.equal((await fetch(`${base}/health`)).status, 200);
-  assert.equal((await newRoom('bomb')).status, 400); // not a playable game yet
+  assert.equal((await newRoom('not-a-game')).status, 400);
   assert.equal((await fetch(`${base}/rooms`, { method: 'POST', body: 'not json' })).status, 400);
   assert.equal((await fetch(`${base}/nope`)).status, 404);
 });
@@ -78,6 +80,31 @@ test('a wrong code is turned away, and the invite page shows the code', async ()
   const { body: room } = await newRoom('rps');
   const page = await (await fetch(`${base}/j/${room.code}`)).text();
   assert.match(page, new RegExp(`twoplayergames://online/${room.code}`));
+});
+
+test('only the web app and the phone apps may make rooms or open sockets', async () => {
+  const post = (origin: string) => fetch(`${base}/rooms`, { method: 'POST', headers: { origin }, body: '{"game":"ttt"}' });
+  const ok = await post(web);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('access-control-allow-origin'), web);
+  const other = await post('https://other.example');
+  assert.equal(other.status, 403);
+  assert.equal(other.headers.get('access-control-allow-origin'), null);
+
+  const opens = (origin?: string) =>
+    new Promise<boolean>((resolve) => {
+      const ws = new WebSocket(base.replace(/^http/, 'ws'), origin ? { origin } : {});
+      ws.on('open', () => (ws.close(), resolve(true)));
+      ws.on('error', () => resolve(false));
+    });
+  assert.equal(await opens(web), true);
+  assert.equal(await opens(), true); // no Origin: tests and other tools
+  assert.equal(await opens(base), true); // the phone apps send the server's own address
+  assert.equal(await opens('https://other.example'), false);
+  assert.equal(await opens('null'), false);
+
+  const { body: room } = await newRoom('rps');
+  assert.match(await (await fetch(`${base}/j/${room.code}`)).text(), new RegExp(`${web}/j/${room.code}`));
 });
 
 test('chess is bundled: moves are checked by chess.js on the server', async () => {

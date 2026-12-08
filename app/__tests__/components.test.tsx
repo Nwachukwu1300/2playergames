@@ -36,6 +36,17 @@ test('mode picker selects one mode at a time', async () => {
   expect(screen.getByRole('radio', { name: /Same device/ })).not.toBeSelected();
 });
 
+test('the web app offers no Local play: a browser has no sockets or camera for it', async () => {
+  let WebPicker: typeof ModePicker = ModePicker;
+  jest.isolateModules(() => {
+    require('react-native').Platform.OS = 'web'; // only this isolated copy of react-native
+    WebPicker = require('../src/components/ModePicker').ModePicker;
+  });
+  await render(<WebPicker value="same" />);
+  expect(screen.queryByRole('radio', { name: /Local/ })).toBeNull();
+  expect(screen.getByRole('radio', { name: /Online/ })).toBeTruthy();
+});
+
 test('player 1 is a circle, player 2 is a square', async () => {
   await render(
     <>
