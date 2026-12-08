@@ -19,7 +19,7 @@
 
 ## Done
 - PR #7 (Stage 10) merged into main as c9bd02b.
-- Web switches, home screen files (`app/public/index.html`, `manifest.json`, icons 180/192/512), `app/vercel.json`, app name, server origin check and tests, stages.md: commit pending (this commit).
+- Web switches, home screen files (`app/public/index.html`, `manifest.json`, icons 180/192/512), `app/vercel.json`, app name, server origin check and tests, stages.md: 056e51d.
 
 ## Next steps
 0. Lord Soma: find the game server's real address in the Render dashboard (or confirm it was never deployed). Then set it as the default in `app/src/net/online.ts` and the test in `app/__tests__/net/hub.test.ts`.
@@ -50,7 +50,7 @@
 ## Links
 - Stage 10 PR: https://github.com/Nwachukwu1300/2playergames/pull/7 (merged)
 - Repo: https://github.com/Nwachukwu1300/2playergames (public)
-- Stage 11 PR: not opened yet
+- Stage 11 PR: https://github.com/Nwachukwu1300/2playergames/pull/8
 - Web URL: none yet
 - APK: none yet
 
