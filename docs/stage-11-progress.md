@@ -26,7 +26,7 @@
 1. Lord Soma: deploy the server on Render (dashboard: New > Blueprint > this repo; it reads `render.yaml`, free plan, sets `WEB_APP_URL`). Tell Claude the onrender.com address it gets.
 2. Set that address as the default in `app/src/net/online.ts` and in `app/__tests__/net/hub.test.ts`; redeploy the web app (push to main after merge).
 3. Test the hosted site in a phone-sized browser: same-phone match, host and join online, invite link.
-5. Lord Soma: `! npx eas-cli@latest login`, OK to run `eas init` and `eas build -p android --profile preview`.
+5. Lord Soma: `! /Volumes/storage/.tools/bin/eas login` (eas-cli is installed there; not logged in as of 2026-12-08). Build the APK only after step 2, since the server address is baked into the APK. Then, with OK: `eas init` and `eas build -p android --profile preview`.
 6. Lord Soma: OK to create a GitHub release with the APK and the "install unknown apps" note.
 7. Lord Soma tries it on real phones (Stages 8 to 11 untested on hardware).
 
