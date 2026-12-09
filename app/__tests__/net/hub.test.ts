@@ -98,7 +98,7 @@ describe('Hub', () => {
 });
 
 test('reads the code from an invite link', () => {
-  expect(inviteCode('https://twoplayergames.onrender.com/j/K7QZ2X')).toBe('K7QZ2X');
+  expect(inviteCode('https://tussle-server.onrender.com/j/K7QZ2X')).toBe('K7QZ2X');
   expect(inviteCode(' twoplayergames://online/k7qz2x ')).toBe('K7QZ2X');
   expect(inviteCode('K7QZ2X')).toBeNull();
   expect(inviteCode('https://evil.example/j/K7QZ2X/extra')).toBeNull();

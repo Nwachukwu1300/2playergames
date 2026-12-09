@@ -1,7 +1,7 @@
 # Render Blueprint for the online game server (Stage 5). The server bundles the app's own referee code from app/src/net.
 services:
   - type: web
-    name: twoplayergames
+    name: tussle-server
     runtime: node
     plan: free
     buildCommand: cd server && npm ci && npm run build

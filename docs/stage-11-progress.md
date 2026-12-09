@@ -1,6 +1,6 @@
 # Stage 11 progress: free distribution
 
-**Status:** Web app, home screen setup and server origin check are written, checked and on PR (branch `stage-11-free-distribution`). Not deployed. Web app live at https://tussle-game.vercel.app (same-phone play works). **Blocker:** the game server was never deployed to Render, and `twoplayergames.onrender.com` (the app's default) is someone else's, so online play is broken everywhere until Lord Soma deploys `render.yaml` and the app points at the new address.
+**Status:** Web app, home screen setup and server origin check are written, checked and on PR (branch `stage-11-free-distribution`). Not deployed. Web app live at https://tussle-game.vercel.app (same-phone play works). **Blocker:** the game server was never deployed to Render, and `twoplayergames.onrender.com` (the app's default) is someone else's, so online play is broken everywhere until the server is deployed. The service is now named `tussle-server` and the app already points at `https://tussle-server.onrender.com` (free name as of 2026-12-09), so deploying `render.yaml` is the only step left for online play.
 
 ## Decisions made
 - **App name: Tussle** (display name, home screen name, slug `tussle`). Bundle ids stay `com.nwachukwu1300.twoplayergames` and the link scheme stays `twoplayergames`, so existing invite links keep working.
@@ -23,15 +23,16 @@
 - Vercel project `tussle` created and deployed; https://tussle-game.vercel.app serves the app, manifest, icons and invite paths (checked with curl and a browser). render.yaml `WEB_APP_URL` set to it: this commit.
 
 ## Next steps
-1. Lord Soma: deploy the server on Render (dashboard: New > Blueprint > this repo; it reads `render.yaml`, free plan, sets `WEB_APP_URL`). Tell Claude the onrender.com address it gets.
-2. Set that address as the default in `app/src/net/online.ts` and in `app/__tests__/net/hub.test.ts`; redeploy the web app (push to main after merge).
+1. Deploy the server on Render from `render.yaml` (service `tussle-server`, free plan). Claude can do it through the Render connector once Lord Soma approves its sign-in (link given 2026-12-09); otherwise dashboard: New > Blueprint > this repo. Check `https://tussle-server.onrender.com/health`. If Render gave another address, update `app/src/net/online.ts` and `app/__tests__/net/hub.test.ts`.
+2. Redeploy the web app so it uses the new server address (push to main after merge, or redeploy the branch).
 3. Test the hosted site in a phone-sized browser: same-phone match, host and join online, invite link.
 4. Lord Soma: `! /Volumes/storage/.tools/bin/eas login` (eas-cli is installed there; not logged in as of 2026-12-08). Build the APK only after step 2, since the server address is baked into the APK. Then, with OK: `eas init` and `eas build -p android --profile preview`.
 5. Lord Soma: OK to create a GitHub release with the APK and the "install unknown apps" note.
 6. Lord Soma tries it on real phones (Stages 8 to 11 untested on hardware).
 
 ## Blocked / waiting on Lord Soma
-- Deploy the server on Render from `render.yaml` and share its address (never deployed before).
+- Approve the Render connector sign-in (or deploy `render.yaml` by hand).
+- `! /Volumes/storage/.tools/bin/eas login`.
 - EAS login and OK to build.
 - OK to create the GitHub release.
 - OK to merge this stage's PR.
