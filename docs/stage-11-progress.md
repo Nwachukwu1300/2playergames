@@ -1,6 +1,6 @@
 # Stage 11 progress: free distribution
 
-**Status:** Web app, home screen setup and server origin check are written, checked and on PR (branch `stage-11-free-distribution`). Not deployed. Web app live at https://tussle-game.vercel.app (same-phone play works). **Blocker:** the game server was never deployed to Render, and `twoplayergames.onrender.com` (the app's default) is someone else's, so online play is broken everywhere until the server is deployed. The service is now named `tussle-server` and the app already points at `https://tussle-server.onrender.com` (free name as of 2026-12-09), so deploying `render.yaml` is the only step left for online play.
+**Status:** Server live on Render, web app live on Vercel and pointed at it, APK building on EAS (build 044ea48d). Waiting on the build, then the GitHub release, a live online test of the web app, and Lord Soma's OK to merge PR #8.
 
 ## Decisions made
 - **App name: Tussle** (display name, home screen name, slug `tussle`). Bundle ids stay `com.nwachukwu1300.twoplayergames` and the link scheme stays `twoplayergames`, so existing invite links keep working.
@@ -15,27 +15,27 @@
 - **Status bar:** `default` (dark text on a light bar), which suits the cream background.
 - **CORS / origin check:** the server used to answer every website (`access-control-allow-origin: *`). Now POST /rooms and the WebSocket accept: no Origin (tests, tools), the server's own address (React Native's native WebSocket sends this), and `WEB_APP_URL` (render.yaml). Anything else gets 403 or a refused socket. CORS header only for `WEB_APP_URL`, with `vary: origin`. The app still posts as text/plain, so browsers send no preflight.
 - **No service worker:** iPhone does not need one to install to the home screen, and online play needs the internet anyway.
+- **Game server: Render free plan**, blueprint `tussle` (exs-dccktb40916s73845m2g), service `tussle-server-hqqr` (srv-dccktedbedkc73ej3uqg, Oregon) at https://tussle-server-hqqr.onrender.com. Render added the `-hqqr` suffix itself. Deployed by Claude through the Render connector.
+- **Expo project:** `tussle` under account `somadevvs-team` (id a83b5982-dac5-4660-b9a6-2a268bcab04d). Android keystore made and kept by EAS. `eas init` also tried to write an Android permissions list into app.json; dropped, since the plugins already add what they need.
 - **No new dependencies.**
 
 ## Done
 - PR #7 (Stage 10) merged into main as c9bd02b.
 - Web switches, home screen files (`app/public/index.html`, `manifest.json`, icons 180/192/512), `app/vercel.json`, app name, server origin check and tests, stages.md: 056e51d.
-- Vercel project `tussle` created and deployed; https://tussle-game.vercel.app serves the app, manifest, icons and invite paths (checked with curl and a browser). render.yaml `WEB_APP_URL` set to it: this commit.
+- Vercel project `tussle` created and deployed; https://tussle-game.vercel.app serves the app, manifest, icons and invite paths (checked with curl and a browser). render.yaml `WEB_APP_URL` set to it: f3f5296.
+- Render server deployed from render.yaml; app and test pointed at it: f30a3c6. Live smoke test 6/6 after 94799b3.
+- App linked to the Expo project: a8a8e52. APK build 044ea48d started.
+- Web app redeployed (dpl_7b7k7ku98dPHf74QUy7aCRvG7TwV, commit f30a3c6); its online chunk uses tussle-server-hqqr.
 
 ## Next steps
-1. Deploy the server on Render from `render.yaml` (service `tussle-server`, free plan). Claude can do it through the Render connector once Lord Soma approves its sign-in (link given 2026-12-09); otherwise dashboard: New > Blueprint > this repo. Check `https://tussle-server.onrender.com/health`. If Render gave another address, update `app/src/net/online.ts` and `app/__tests__/net/hub.test.ts`.
-2. Redeploy the web app so it uses the new server address (push to main after merge, or redeploy the branch).
-3. Test the hosted site in a phone-sized browser: same-phone match, host and join online, invite link.
-4. Lord Soma: `! /Volumes/storage/.tools/bin/eas login` (eas-cli is installed there; not logged in as of 2026-12-08). Build the APK only after step 2, since the server address is baked into the APK. Then, with OK: `eas init` and `eas build -p android --profile preview`.
-5. Lord Soma: OK to create a GitHub release with the APK and the "install unknown apps" note.
-6. Lord Soma tries it on real phones (Stages 8 to 11 untested on hardware).
+1. When EAS build 044ea48d finishes: download the APK, create a GitHub release (tag `v1.0.0`) with it and an "allow install from unknown sources" note. Put the download link here.
+2. Test online play on the live web app (two isolated browser tabs at phone size): host, join by code, invite link, a move each way.
+3. Lord Soma: OK to merge PR #8. After merging: switch the Render service's branch from `stage-11-free-distribution` to `main` (blueprint and service track the branch now), and check Vercel deploys main to production.
+4. Lord Soma tries it on real phones (Stages 8 to 11 untested on hardware): APK on Android including same WiFi, web app added to an iPhone home screen.
 
 ## Blocked / waiting on Lord Soma
-- Approve the Render connector sign-in (or deploy `render.yaml` by hand).
-- `! /Volumes/storage/.tools/bin/eas login`.
-- EAS login and OK to build.
-- OK to create the GitHub release.
-- OK to merge this stage's PR.
+- OK to merge PR #8.
+- Real-phone testing.
 
 ## Check commands (run in app/ unless noted)
 - `npx tsc --noEmit`: pass, no errors
@@ -43,6 +43,7 @@
 - `npx jest`: 12 suites, 233 tests, all pass
 - `cd server && npx tsc --noEmit`: pass
 - `cd server && npm test`: 6 tests, all pass (new: origin check)
+- Live server: `cd server && SERVER_URL=https://tussle-server-hqqr.onrender.com WEB_APP_URL=https://tussle-game.vercel.app node --test dist/smoke.test.js` (after `npm test` builds it): 6/6. Don't run it more than about 3 times in 10 minutes: the server allows 20 new rooms per address per 10 minutes, after which it answers busy and the test fails at "both players in".
 - `npx expo export --platform web`: pass, exit 0 (32 s with a warm cache; the first run took 19 min)
 - Browser test (Playwright, 390x844, local export): home loads with no console errors; Local mode hidden; same-phone Tic Tac Toe round won; online host and join between two isolated tabs against a local server with `WEB_APP_URL` set, move passed host to guest, no console errors
 
@@ -50,13 +51,16 @@
 - Stage 10 PR: https://github.com/Nwachukwu1300/2playergames/pull/7 (merged)
 - Repo: https://github.com/Nwachukwu1300/2playergames (public)
 - Stage 11 PR: https://github.com/Nwachukwu1300/2playergames/pull/8
-- Web URL: https://tussle-game.vercel.app (first deploy dpl_FfMZf78BeM6oeTv5nCyUGYXWpLdq, from branch commit 4003c4c, as production)
+- Web URL: https://tussle-game.vercel.app (latest deploy dpl_7b7k7ku98dPHf74QUy7aCRvG7TwV, commit f30a3c6)
+- Server: https://tussle-server-hqqr.onrender.com (Render dashboard https://dashboard.render.com/web/srv-dccktedbedkc73ej3uqg)
+- EAS build: https://expo.dev/accounts/somadevvs-team/projects/tussle/builds/044ea48d-7ae9-4af8-a2e9-9ef116883352
 - APK: none yet
 
 ## Gotchas found
 - `tussle.vercel.app` is someone else's site; a Vercel project only gets `<name>.vercel.app` when it's free, otherwise only team links that sit behind Vercel login (standard protection). Fix: add a free `.vercel.app` name as a project domain.
 - The Vercel CLI isn't logged in on this Mac and waits at a login prompt; the Vercel connector (MCP) is logged in and did the deploy.
 - Killing an `npx` run midway can leave npm's cache lock behind (`ECOMPROMISED`). Make sure no other npm runs, then retry. eas-cli now installs to `/Volumes/storage/.tools`.
+- **Render's proxy holds a closed WebSocket open on the server side about 10 s** (about 20 s if the connection just drops), though the client gets its close reply in 0.2 s. So when a player quits online, the other sees them as present for about 10 s. ws `closeTimeout` doesn't help (tried, reverted). A fix would need an app-level "bye" message; not done.
 - **`https://twoplayergames.onrender.com` is someone else's app** (Render answers with a Python gunicorn server and 404 on `/health`). Render gives a different subdomain when the name is taken, so our server (if deployed) lives elsewhere. This breaks online play on the phone apps too, not just web.
 - Pressing Enter in the join code box and then tapping Join quickly joins twice; the second try shows "That room already has two players" while the first did join. Seen in the browser test; same code path on phones. Not fixed (outside this stage).
 - Web export takes about 19 minutes on the USB drive. Never run it alongside jest or Metro.
