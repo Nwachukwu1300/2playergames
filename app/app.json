@@ -40,6 +40,12 @@
       ],
       ["expo-audio", { "microphonePermission": false, "recordAudioAndroid": false, "enableBackgroundPlayback": false }]
     ],
-    "scheme": "twoplayergames"
+    "scheme": "twoplayergames",
+    "owner": "somadevvs-team",
+    "extra": {
+      "eas": {
+        "projectId": "a83b5982-dac5-4660-b9a6-2a268bcab04d"
+      }
+    }
   }
 }
