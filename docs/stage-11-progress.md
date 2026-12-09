@@ -1,6 +1,6 @@
 # Stage 11 progress: free distribution
 
-**Status:** Server live on Render, web app live on Vercel and pointed at it, APK building on EAS (build 044ea48d). Waiting on the build, then the GitHub release, a live online test of the web app, and Lord Soma's OK to merge PR #8.
+**Status:** Everything is live: server on Render, web app on Vercel, APK on a GitHub release. Online play checked on the live web app. Waiting on Lord Soma's OK to merge PR #8, and real-phone testing.
 
 ## Decisions made
 - **App name: Tussle** (display name, home screen name, slug `tussle`). Bundle ids stay `com.nwachukwu1300.twoplayergames` and the link scheme stays `twoplayergames`, so existing invite links keep working.
@@ -24,14 +24,14 @@
 - Web switches, home screen files (`app/public/index.html`, `manifest.json`, icons 180/192/512), `app/vercel.json`, app name, server origin check and tests, stages.md: 056e51d.
 - Vercel project `tussle` created and deployed; https://tussle-game.vercel.app serves the app, manifest, icons and invite paths (checked with curl and a browser). render.yaml `WEB_APP_URL` set to it: f3f5296.
 - Render server deployed from render.yaml; app and test pointed at it: f30a3c6. Live smoke test 6/6 after 94799b3.
-- App linked to the Expo project: a8a8e52. APK build 044ea48d started.
+- App linked to the Expo project: a8a8e52. APK built on EAS (build 044ea48d, free queue, about 25 min). Checked inside: package com.nwachukwu1300.twoplayergames, label Tussle, server tussle-server-hqqr, all four CPU types.
+- GitHub release v1.0.0 with the APK and install notes (Android unknown sources, Play Protect, iPhone Add to Home Screen); public download checked by checksum.
 - Web app redeployed (dpl_7b7k7ku98dPHf74QUy7aCRvG7TwV, commit f30a3c6); its online chunk uses tussle-server-hqqr.
 - Live online test, 2026-12-09, Playwright at 390x844: host on https://tussle-game.vercel.app made room SFKL2A on the Render server; a second isolated browser opened the invite link /j/SFKL2A and landed in the match; a Tic Tac Toe move each way arrived; no console errors.
 
 ## Next steps
-1. When EAS build 044ea48d finishes: download the APK, create a GitHub release (tag `v1.0.0`) with it and an "allow install from unknown sources" note. Put the download link here.
-2. Lord Soma: OK to merge PR #8. After merging: switch the Render service's branch from `stage-11-free-distribution` to `main` (blueprint and service track the branch now), and check Vercel deploys main to production.
-3. Lord Soma tries it on real phones (Stages 8 to 11 untested on hardware): APK on Android including same WiFi, web app added to an iPhone home screen.
+1. Lord Soma: OK to merge PR #8. After merging: switch the Render service's branch from `stage-11-free-distribution` to `main` (blueprint and service track the branch now), and check Vercel deploys main to production.
+2. Lord Soma tries it on real phones (Stages 8 to 11 untested on hardware): APK on Android including same WiFi, web app added to an iPhone home screen.
 
 ## Blocked / waiting on Lord Soma
 - OK to merge PR #8.
@@ -54,9 +54,11 @@
 - Web URL: https://tussle-game.vercel.app (latest deploy dpl_7b7k7ku98dPHf74QUy7aCRvG7TwV, commit f30a3c6)
 - Server: https://tussle-server-hqqr.onrender.com (Render dashboard https://dashboard.render.com/web/srv-dccktedbedkc73ej3uqg)
 - EAS build: https://expo.dev/accounts/somadevvs-team/projects/tussle/builds/044ea48d-7ae9-4af8-a2e9-9ef116883352
-- APK: none yet
+- APK: https://github.com/Nwachukwu1300/2playergames/releases/download/v1.0.0/Tussle-1.0.0.apk (release https://github.com/Nwachukwu1300/2playergames/releases/tag/v1.0.0, 113 MB, SHA-256 223bb2074a3c0b473b55dbc653eda0dd08c28f0369b49510588ced7b4bc7d570; local copy /Volumes/storage/builds/tussle/Tussle-1.0.0.apk)
 
 ## Gotchas found
+- The APK asks for permissions Expo adds by default that the game doesn't need (READ/WRITE_EXTERNAL_STORAGE, SYSTEM_ALERT_WINDOW). Could be blocked with `android.blockedPermissions` in app.json in a later build. Not done.
+- The storage drive ignores letter case: `tussle.apk` and `Tussle.apk` are the same file.
 - `tussle.vercel.app` is someone else's site; a Vercel project only gets `<name>.vercel.app` when it's free, otherwise only team links that sit behind Vercel login (standard protection). Fix: add a free `.vercel.app` name as a project domain.
 - The Vercel CLI isn't logged in on this Mac and waits at a login prompt; the Vercel connector (MCP) is logged in and did the deploy.
 - Killing an `npx` run midway can leave npm's cache lock behind (`ECOMPROMISED`). Make sure no other npm runs, then retry. eas-cli now installs to `/Volumes/storage/.tools`.
