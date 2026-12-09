@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
-import { ServerOptions, WebSocket, WebSocketServer } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 import { PlayableId, playableIds } from '../../app/src/engine/registry';
 import { ONLINE_CODE_LENGTH, SCHEME } from '../../app/src/net/code';
 import { Hub } from '../../app/src/net/hub';
@@ -89,10 +89,7 @@ export function start(port: number): Promise<{ port: number; stop: () => Promise
     send(req, res, 404, '{"error":"not-found"}');
   });
 
-  // closeTimeout: Render's proxy holds a closed socket open for ~10 s, which would keep a player who quit looking "here".
-  // ws 8.23 has it; @types/ws (8.18) doesn't list it yet.
-  const options: ServerOptions & { closeTimeout: number } = { server, maxPayload: MAX_MESSAGE, closeTimeout: 1000, verifyClient: ({ req }: { req: IncomingMessage }) => originOk(req) };
-  const wss = new WebSocketServer(options);
+  const wss = new WebSocketServer({ server, maxPayload: MAX_MESSAGE, verifyClient: ({ req }: { req: IncomingMessage }) => originOk(req) });
   const alive = new WeakMap<WebSocket, boolean>();
   wss.on('connection', (ws, req) => {
     alive.set(ws, true);

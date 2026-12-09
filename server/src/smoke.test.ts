@@ -58,7 +58,8 @@ test('two players finish a match, and a dropped player rejoins without a move co
 
   // The guest's phone drops off; the host sees it, then the guest comes back with the same token.
   guest.close();
-  await until('host sees guest gone', () => host.snap?.away[1] === true);
+  // On Render the proxy holds a closed socket open ~10 s (20 s if the phone just vanishes), so allow for it.
+  await until('host sees guest gone', () => host.snap?.away[1] === true, 30_000);
   guest = player(room.code, 'guest-token', 'Bo');
   await until('guest back', () => guest.snap?.you === 2 && host.snap?.away[1] === false);
   assert.equal(guest.snap?.moves, 2);
