@@ -26,12 +26,12 @@
 - Render server deployed from render.yaml; app and test pointed at it: f30a3c6. Live smoke test 6/6 after 94799b3.
 - App linked to the Expo project: a8a8e52. APK build 044ea48d started.
 - Web app redeployed (dpl_7b7k7ku98dPHf74QUy7aCRvG7TwV, commit f30a3c6); its online chunk uses tussle-server-hqqr.
+- Live online test, 2026-12-09, Playwright at 390x844: host on https://tussle-game.vercel.app made room SFKL2A on the Render server; a second isolated browser opened the invite link /j/SFKL2A and landed in the match; a Tic Tac Toe move each way arrived; no console errors.
 
 ## Next steps
 1. When EAS build 044ea48d finishes: download the APK, create a GitHub release (tag `v1.0.0`) with it and an "allow install from unknown sources" note. Put the download link here.
-2. Test online play on the live web app (two isolated browser tabs at phone size): host, join by code, invite link, a move each way.
-3. Lord Soma: OK to merge PR #8. After merging: switch the Render service's branch from `stage-11-free-distribution` to `main` (blueprint and service track the branch now), and check Vercel deploys main to production.
-4. Lord Soma tries it on real phones (Stages 8 to 11 untested on hardware): APK on Android including same WiFi, web app added to an iPhone home screen.
+2. Lord Soma: OK to merge PR #8. After merging: switch the Render service's branch from `stage-11-free-distribution` to `main` (blueprint and service track the branch now), and check Vercel deploys main to production.
+3. Lord Soma tries it on real phones (Stages 8 to 11 untested on hardware): APK on Android including same WiFi, web app added to an iPhone home screen.
 
 ## Blocked / waiting on Lord Soma
 - OK to merge PR #8.
