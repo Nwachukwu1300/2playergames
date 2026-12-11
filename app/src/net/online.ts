@@ -7,7 +7,7 @@ import type { Net, SetupError } from './local';
 import { dialWs } from './ws';
 
 /** The game server. To try a server on your Mac, set EXPO_PUBLIC_SERVER_URL=http://<Mac's IP>:8080. */
-export const SERVER = process.env.EXPO_PUBLIC_SERVER_URL ?? 'https://twoplayergames.onrender.com';
+export const SERVER = process.env.EXPO_PUBLIC_SERVER_URL ?? 'https://tussle-server-hqqr.onrender.com';
 const socketUrl = () => SERVER.replace(/^http/, 'ws');
 const newToken = () => toHex(Crypto.getRandomBytes(16));
 const fail = (e: SetupError) => new Error(e);

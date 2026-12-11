@@ -21,9 +21,24 @@ function addressOf(req: IncomingMessage): string {
   return isIP(ip) ? ip : 'unknown';
 }
 
-function send(res: ServerResponse, status: number, body: string, type = 'application/json') {
-  // Any origin may call: there are no cookies or logins to steal, and the web build runs on another origin.
-  res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'access-control-allow-origin': '*' }).end(body);
+// The hosted web app (render.yaml). Browsers on any other site may not make rooms or open sockets here.
+const webApp = () => process.env.WEB_APP_URL;
+
+// The phone apps send no Origin (fetch) or this server's own address (WebSocket); browsers send their page's.
+// shortcut: only stops other websites; any program outside a browser can send whatever Origin it likes.
+function originOk(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (!origin || origin === webApp()) return true;
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false; // "null" from sandboxed pages and files
+  }
+}
+
+function send(req: IncomingMessage, res: ServerResponse, status: number, body: string, type = 'application/json') {
+  const cors = req.headers.origin && req.headers.origin === webApp() ? { 'access-control-allow-origin': req.headers.origin } : {};
+  res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', vary: 'origin', ...cors }).end(body);
 }
 
 function readBody(req: IncomingMessage, limit = 1024): Promise<string> {
@@ -41,10 +56,11 @@ function readBody(req: IncomingMessage, limit = 1024): Promise<string> {
   });
 }
 
-const invitePage = (code: string) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+const invitePage = (code: string, web = webApp()) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Join my match</title></head><body style="font-family:system-ui;text-align:center;padding:48px 20px">
 <h1>You're invited to a match!</h1><p>Room code</p><p style="font-size:44px;letter-spacing:8px;font-weight:700">${code}</p>
-<p><a href="${SCHEME}://online/${code}" style="font-size:22px">Open in 2 Player Games</a></p>
+<p><a href="${SCHEME}://online/${code}" style="font-size:22px">Open in Tussle</a></p>
+${web ? `<p><a href="${web}/j/${code}" style="font-size:22px">Play in your browser</a></p>` : ''}
 <p>Or open the app, pick the game, choose Online, then Join and type the code.</p></body></html>`;
 
 /** Starts listening; resolves once it is, with the port and a way to stop. */
@@ -53,26 +69,27 @@ export function start(port: number): Promise<{ port: number; stop: () => Promise
 
   const server = createServer(async (req, res) => {
     const path = (req.url ?? '/').split('?')[0];
-    if (req.method === 'GET' && path === '/health') return send(res, 200, '{"ok":true}');
+    if (req.method === 'GET' && path === '/health') return send(req, res, 200, '{"ok":true}');
 
     const invite = req.method === 'GET' && path.match(INVITE);
-    if (invite) return send(res, 200, invitePage(invite[1]), 'text/html; charset=utf-8');
+    if (invite) return send(req, res, 200, invitePage(invite[1]), 'text/html; charset=utf-8');
 
     if (req.method === 'POST' && path === '/rooms') {
+      if (!originOk(req)) return send(req, res, 403, '{"error":"bad-origin"}');
       let game: unknown;
       try {
         game = JSON.parse(await readBody(req)).game;
       } catch {
-        return send(res, 400, '{"error":"bad-request"}');
+        return send(req, res, 400, '{"error":"bad-request"}');
       }
-      if (!playableIds.includes(game as PlayableId)) return send(res, 400, '{"error":"bad-game"}');
+      if (!playableIds.includes(game as PlayableId)) return send(req, res, 400, '{"error":"bad-game"}');
       const room = hub.create(game as PlayableId, addressOf(req));
-      return room ? send(res, 200, JSON.stringify(room)) : send(res, 429, '{"error":"busy"}');
+      return room ? send(req, res, 200, JSON.stringify(room)) : send(req, res, 429, '{"error":"busy"}');
     }
-    send(res, 404, '{"error":"not-found"}');
+    send(req, res, 404, '{"error":"not-found"}');
   });
 
-  const wss = new WebSocketServer({ server, maxPayload: MAX_MESSAGE });
+  const wss = new WebSocketServer({ server, maxPayload: MAX_MESSAGE, verifyClient: ({ req }: { req: IncomingMessage }) => originOk(req) });
   const alive = new WeakMap<WebSocket, boolean>();
   wss.on('connection', (ws, req) => {
     alive.set(ws, true);

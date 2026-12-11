@@ -1,15 +1,17 @@
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Chunky } from './Chunky';
 import { colors, fonts, radii, shape, Swatch, swatches } from '../theme/tokens';
 
 export type PlayMode = 'same' | 'local' | 'online';
 
-const modes: { id: PlayMode; label: string; hint: string; swatch: Swatch }[] = [
+const allModes: { id: PlayMode; label: string; hint: string; swatch: Swatch }[] = [
   { id: 'same', label: 'Same device', hint: 'Share one phone. No internet.', swatch: swatches.p1 },
   { id: 'local', label: 'Local', hint: 'Two phones nearby. No internet.', swatch: swatches.mint },
   { id: 'online', label: 'Online', hint: 'Play from anywhere.', swatch: swatches.p2 },
 ];
+// Local play needs raw sockets and the camera, which a browser can't give, so the web app leaves it out.
+const modes = Platform.OS === 'web' ? allModes.filter((m) => m.id !== 'local') : allModes;
 
 function ModeIcon({ id, color }: { id: PlayMode; color: string }) {
   const p = { stroke: color, strokeWidth: 2.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };

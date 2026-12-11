@@ -1,7 +1,7 @@
 # Render Blueprint for the online game server (Stage 5). The server bundles the app's own referee code from app/src/net.
 services:
   - type: web
-    name: twoplayergames
+    name: tussle-server
     runtime: node
     plan: free
     buildCommand: cd server && npm ci && npm run build
@@ -10,6 +10,9 @@ services:
     envVars:
       - key: TRUST_PROXY
         value: "1"
+      # The hosted web app: the only website allowed to make rooms and open sockets (server/src/index.ts).
+      - key: WEB_APP_URL
+        value: https://tussle-game.vercel.app
     buildFilter:
       paths:
         - server/**
