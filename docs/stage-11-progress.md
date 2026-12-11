@@ -29,6 +29,7 @@
 - GitHub release v1.0.0 with the APK and install notes (Android unknown sources, Play Protect, iPhone Add to Home Screen); public download checked by checksum.
 - Web app redeployed (dpl_7b7k7ku98dPHf74QUy7aCRvG7TwV, commit f30a3c6); its online chunk uses tussle-server-hqqr.
 - Live online test, 2026-12-09, Playwright at 390x844: host on https://tussle-game.vercel.app made room SFKL2A on the Render server; a second isolated browser opened the invite link /j/SFKL2A and landed in the match; a Tic Tac Toe move each way arrived; no console errors.
+- Add to Home Screen popup (`app/src/components/InstallHint.tsx`): shows on every visit from an iPhone or iPad browser, never in the home screen app (`navigator.standalone` or display-mode standalone). Checked in Playwright with an iPhone user agent: shows, closes, shows again on reload, hidden when standalone.
 
 ## Next steps
 1. Lord Soma tries it on real phones (Stages 8 to 11 untested on hardware): APK on Android including same WiFi, web app added to an iPhone home screen.

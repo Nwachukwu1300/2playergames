@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
 import { Button } from '../src/components/Button';
 import { GameId, games, logoXml } from '../src/components/GameLogo';
+import { InstallHint, inIosBrowser } from '../src/components/InstallHint';
 import { ModePicker } from '../src/components/ModePicker';
 import { PlayerBadge } from '../src/components/PlayerBadge';
 import { ComponentShowcase } from '../src/screens/ComponentShowcase';
@@ -73,3 +74,22 @@ test('showcase renders every component', async () => {
   expect(screen.getAllByText('Local · no internet').length).toBeGreaterThan(0);
   // Whole screen with 10 SVG logos: slow on a cold jest cache, not a hang.
 }, 30000);
+
+test('the add to home screen hint is for iPhone and iPad browser tabs only, never the home screen app', () => {
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1';
+  const ipad = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15';
+  expect(inIosBrowser({ userAgent: iphone, maxTouchPoints: 5 }, false)).toBe(true);
+  expect(inIosBrowser({ userAgent: ipad, maxTouchPoints: 5 }, false)).toBe(true);
+  expect(inIosBrowser({ userAgent: ipad, maxTouchPoints: 0 }, false)).toBe(false); // a real Mac
+  expect(inIosBrowser({ userAgent: 'Mozilla/5.0 (Linux; Android 15) Chrome/130 Mobile', maxTouchPoints: 5 }, false)).toBe(false);
+  expect(inIosBrowser({ userAgent: iphone, maxTouchPoints: 5, standalone: true }, false)).toBe(false);
+  expect(inIosBrowser({ userAgent: iphone, maxTouchPoints: 5 }, true)).toBe(false);
+});
+
+test('the add to home screen hint closes with Maybe later', async () => {
+  const onClose = jest.fn();
+  await render(<InstallHint onClose={onClose} />);
+  expect(screen.getByText(/Add to Home Screen/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Maybe later' }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
