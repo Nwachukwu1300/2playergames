@@ -7,6 +7,7 @@ import { Fredoka_600SemiBold, Fredoka_700Bold } from '@expo-google-fonts/fredoka
 import { Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold } from '@expo-google-fonts/nunito';
 import { PlayableId, playableIds } from './src/engine/registry';
 import { inviteCode } from './src/net/code';
+import { InstallHint, showInstallHint } from './src/components/InstallHint';
 import { GameNightSetup, Night, nightSeating, NightResult } from './src/screens/GameNight';
 import { GamePage, Seating } from './src/screens/GamePage';
 import { Home } from './src/screens/Home';
@@ -33,6 +34,7 @@ export default function App() {
   const [history, setHistory] = useState<History | null>(null);
   const [stack, setStack] = useState<Route[]>([{ name: 'home' }]);
   const route = stack[stack.length - 1];
+  const [installHint, setInstallHint] = useState(showInstallHint);
 
   useEffect(() => {
     loadHistory().then(setHistory);
@@ -75,6 +77,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
+      {installHint && <InstallHint onClose={() => setInstallHint(false)} />}
       {route.name === 'home' && (
         <Home
           history={history}
