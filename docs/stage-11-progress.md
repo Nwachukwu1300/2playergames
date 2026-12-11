@@ -1,6 +1,6 @@
 # Stage 11 progress: free distribution
 
-**Status:** Everything is live: server on Render, web app on Vercel, APK on a GitHub release. Online play checked on the live web app. Waiting on Lord Soma's OK to merge PR #8, and real-phone testing.
+**Status:** Stage 11 merged into main (PR #8, 24217e7) and live from main: server on Render, web app on Vercel, APK on GitHub release v1.0.0. Left: real-phone testing.
 
 ## Decisions made
 - **App name: Tussle** (display name, home screen name, slug `tussle`). Bundle ids stay `com.nwachukwu1300.twoplayergames` and the link scheme stays `twoplayergames`, so existing invite links keep working.
@@ -25,16 +25,15 @@
 - Vercel project `tussle` created and deployed; https://tussle-game.vercel.app serves the app, manifest, icons and invite paths (checked with curl and a browser). render.yaml `WEB_APP_URL` set to it: f3f5296.
 - Render server deployed from render.yaml; app and test pointed at it: f30a3c6. Live smoke test 6/6 after 94799b3.
 - App linked to the Expo project: a8a8e52. APK built on EAS (build 044ea48d, free queue, about 25 min). Checked inside: package com.nwachukwu1300.twoplayergames, label Tussle, server tussle-server-hqqr, all four CPU types.
+- PR #8 merged into main as 24217e7 (2026-12-11). Render blueprint and service switched to `main` and redeployed the merge commit; Vercel production deployed main (dpl_FK3UMMj3qwptUwsYFTYSQHWdCbGX). Both checked live.
 - GitHub release v1.0.0 with the APK and install notes (Android unknown sources, Play Protect, iPhone Add to Home Screen); public download checked by checksum.
 - Web app redeployed (dpl_7b7k7ku98dPHf74QUy7aCRvG7TwV, commit f30a3c6); its online chunk uses tussle-server-hqqr.
 - Live online test, 2026-12-09, Playwright at 390x844: host on https://tussle-game.vercel.app made room SFKL2A on the Render server; a second isolated browser opened the invite link /j/SFKL2A and landed in the match; a Tic Tac Toe move each way arrived; no console errors.
 
 ## Next steps
-1. Lord Soma: OK to merge PR #8. After merging: switch the Render service's branch from `stage-11-free-distribution` to `main` (blueprint and service track the branch now), and check Vercel deploys main to production.
-2. Lord Soma tries it on real phones (Stages 8 to 11 untested on hardware): APK on Android including same WiFi, web app added to an iPhone home screen.
+1. Lord Soma tries it on real phones (Stages 8 to 11 untested on hardware): APK on Android including same WiFi, web app added to an iPhone home screen.
 
 ## Blocked / waiting on Lord Soma
-- OK to merge PR #8.
 - Real-phone testing.
 
 ## Check commands (run in app/ unless noted)
@@ -50,7 +49,7 @@
 ## Links
 - Stage 10 PR: https://github.com/Nwachukwu1300/2playergames/pull/7 (merged)
 - Repo: https://github.com/Nwachukwu1300/2playergames (public)
-- Stage 11 PR: https://github.com/Nwachukwu1300/2playergames/pull/8
+- Stage 11 PR: https://github.com/Nwachukwu1300/2playergames/pull/8 (merged)
 - Web URL: https://tussle-game.vercel.app (latest deploy dpl_7b7k7ku98dPHf74QUy7aCRvG7TwV, commit f30a3c6)
 - Server: https://tussle-server-hqqr.onrender.com (Render dashboard https://dashboard.render.com/web/srv-dccktedbedkc73ej3uqg)
 - EAS build: https://expo.dev/accounts/somadevvs-team/projects/tussle/builds/044ea48d-7ae9-4af8-a2e9-9ef116883352
